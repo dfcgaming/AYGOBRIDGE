@@ -1,0 +1,29 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aygobridge" android:versionCode="12" android:versionName="0.12">
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
+ <queries>
+  <package android:name="com.google.android.apps.maps"/>
+  <package android:name="nl.flitsmeister"/>
+  <package android:name="com.spotify.music"/>
+ </queries>
+ <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="AygoBridge" android:allowBackup="false" android:resizeableActivity="true">
+  <service android:name=".Cast" android:exported="false" android:foregroundServiceType="mediaProjection"/>
+  <activity android:name=".UsbCheck" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" android:exported="false"/>
+  <activity android:name=".Dashboard" android:exported="true" android:launchMode="singleTask">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+  </activity>
+ </application>
+</manifest>
+
+
+
+
+
+
+
+
