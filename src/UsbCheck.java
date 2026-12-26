@@ -165,7 +165,7 @@ public class UsbCheck extends Activity implements Rfb.Panel {
                         String msg="Waiting for Android to provide a USB network. Charging and file transfer alone cannot carry MirrorLink.";
                         outer:for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces())){
                             if(!Discovery.usb(n.getName()))continue;
-                            msg=n.getName()+" found, waiting for IPv4";
+                            msg=n.getName()+" found, waiting for IPv4. Start the NCM helper (see README).";
                             if(!n.isUp())continue;
                             for(InterfaceAddress a:n.getInterfaceAddresses()){
                                 InetAddress ip=a.getAddress();
@@ -175,7 +175,7 @@ public class UsbCheck extends Activity implements Rfb.Panel {
                                 current.start(n,true);
                                 if(!running||Thread.currentThread().isInterrupted())return;
                                 link=current;Cast.active=current;
-                                msg="Discovery started on "+n.getName();break outer;
+                                msg="Discovery started on "+n.getName()+(Discovery.carRange(ip)?"":". Cars expect 192.168.2-127.x, not "+ip.getHostAddress());break outer;
                             }
                         }
                         log(msg);

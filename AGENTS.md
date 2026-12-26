@@ -10,13 +10,19 @@ The Toyota discovers the UPnP server, GETs device/service descriptions, subscrib
 
 ## Critical protocol fix
 
-An earlier version incorrectly escaped the inner appList XML inside the SOAP AppListing argument. Toyota needs nested raw XML. Current Link.handle leaves AppListing, AppStatus and ClientProfile values raw inside their SOAP response tags. Tests Check.java parses the AppList from the actual loopback SOAP response. Do not regress this.
+An earlier version incorrectly escaped the inner appList XML inside the SOAP AppListing argument. Toyota needs nested raw XML. Each value must still sit inside its named output argument, such as `<AppListing><appList>`. Commit ebaa19a dropped that element and 0.13 restores it. The car has not been tested with the restored form. Current Link.handle leaves AppListing, AppStatus and ClientProfile values raw inside their SOAP response tags. Tests Check.java parses the AppList from the actual loopback SOAP response. Do not regress this.
 
 ## Reference APK
 
 The public RCD330 Android Auto bridge at https://github.com/austine-roy/rcd330-mirrorlink/releases/tag/working-audio was verified against its published SHA256. Its class dex was disassembled to local ignored working files, not added to this repo. It contains reference layouts with appID 0x1 VNC server category F0000001 and appID 0x2 home category 00010001, both with 128 x 128 PNG at /icons/static-test-v1.png, profile ID 0, resourceStatus free and no displayInfo for these entries. Current Link sends matching IDs/categories/icon path and 128-pixel icon. It identifies as uncertified. This other head unit's success does not prove Toyota compatibility.
 
 Samsung Galaxy S3 owners historically reported DriveLink working with the Aygo. No actual Samsung server APK or matching car trace was found. Do not use unofficial binaries from random mirrors.
+
+## Virtual testing
+
+tests/virtual holds a pretend head unit, not Pioneer firmware. No public firmware image for the 2017 Aygo unit was found in December 2026. Steps up to GetApplicationStatus copy the car; later steps follow ETSI TS 103 544. A pass does not explain the empty screen in the car. Remaining known differences from the standard: no X_mirrorLinkVersion (a car then assumes 1.0), and no signatures on the device description and application list, which need certification.
+
+NcmShare picks TETHERING_NCM for ncmN and TETHERING_VIRTUAL for other names. In Android 17, TetheringRequest rejects local-only scope for virtual tethering, so it always asks for the user's consent flag. It uses reflection because the API is not in the public SDK.
 
 ## Code and next work
 

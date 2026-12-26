@@ -196,7 +196,7 @@ final class Link implements Closeable {
                     case 4:value="1";break;
                 }
                 log.accept(a[0]);
-                String arg=value.startsWith("<")?value:tag(a[2],escape(value));body=xml+"<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:"+a[0]+"Response xmlns:u=\""+SERVICE+t+":1\">"+arg+"</u:"+a[0]+"Response></s:Body></s:Envelope>";
+                String arg=tag(a[2],value.startsWith("<")?value:escape(value));body=xml+"<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:"+a[0]+"Response xmlns:u=\""+SERVICE+t+":1\">"+arg+"</u:"+a[0]+"Response></s:Body></s:Envelope>";
             }
         }
         byte[] data=(body==null?"":body).getBytes(StandardCharsets.UTF_8);
