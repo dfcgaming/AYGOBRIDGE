@@ -10,13 +10,33 @@ The Toyota discovers the UPnP server, GETs device/service descriptions, subscrib
 
 ## Critical protocol fix
 
-An earlier version incorrectly escaped the inner appList XML inside the SOAP AppListing argument. Toyota needs nested raw XML. Current Link.handle leaves AppListing, AppStatus and ClientProfile values raw inside their SOAP response tags. Tests Check.java parses the AppList from the actual loopback SOAP response. Do not regress this.
+An earlier version incorrectly escaped the inner appList XML inside the SOAP AppListing argument. Toyota needs nested raw XML. Each value must still sit inside its named output argument, such as `<AppListing><appList>`. Commit ebaa19a dropped that element and 0.13 restores it. The car has not been tested with the restored form. Current Link.handle leaves AppListing, AppStatus and ClientProfile values raw inside their SOAP response tags. Tests Check.java parses the AppList from the actual loopback SOAP response. Do not regress this.
+
+## App provider (why the car showed an empty screen)
+
+The real 0810 firmware was obtained, booted in a VM and its UI binary AvMain disassembled. Its launch gate `APL_SPL_SessionMirrorLink::isToyota13DAApplication` (called from `createApplicationInfo`) lists a MirrorLink app only when it matches a built-in vendor identity, by plain string/category compare with no certificate on that path. The firmware's own debug log confirmed, with `listing = 0` for an unrecognised app, that this is why the car showed an empty screen.
+
+The Samsung identity (code at 0x546860) was proven on the firmware to need ALL of the following; removing any one gives `listing = 0`:
+
+1. device.xml `<manufacturer>` = `SAMSUNG_ELECTRONICS`
+2. app `<providerName>` = `Samsung Electronics` — this exact tag (the firmware ignores `<provider>`, which 0.14 wrongly used) and this exact capitalisation
+3. `remotingInfo` protocolID `VNC`
+4. `appInfo` appCategory `0x00010001`
+5. `displayInfo` contentCategory with bit `0x00010000` set
+
+The icon does not have to be served for listing. Only app id 2 needs to list; id 1 stays the VNC-category Display entry. `Link.java` sends all five on id 2 and `Check.java` asserts the providerName, contentCategory and device manufacturer. The owner (d) chose the Samsung identity; the app name stays `AygoBridge`, which is independent and not affiliated with Samsung, and no signature is forged. Note 0.14's `<provider>` change had no effect on the car and is corrected here. Listing is proven on the firmware; end-to-end LaunchApplication delivery (tap -> the phone receiving LaunchApplication) is still being verified, so list-and-launch is not yet proven end to end.
 
 ## Reference APK
 
 The public RCD330 Android Auto bridge at https://github.com/austine-roy/rcd330-mirrorlink/releases/tag/working-audio was verified against its published SHA256. Its class dex was disassembled to local ignored working files, not added to this repo. It contains reference layouts with appID 0x1 VNC server category F0000001 and appID 0x2 home category 00010001, both with 128 x 128 PNG at /icons/static-test-v1.png, profile ID 0, resourceStatus free and no displayInfo for these entries. Current Link sends matching IDs/categories/icon path and 128-pixel icon. It identifies as uncertified. This other head unit's success does not prove Toyota compatibility.
 
 Samsung Galaxy S3 owners historically reported DriveLink working with the Aygo. No actual Samsung server APK or matching car trace was found. Do not use unofficial binaries from random mirrors.
+
+## Virtual testing
+
+tests/virtual holds a pretend head unit, not Pioneer firmware. No public firmware image for the 2017 Aygo unit was found in December 2026. Steps up to GetApplicationStatus copy the car; later steps follow ETSI TS 103 544. A pass does not explain the empty screen in the car. Remaining known differences from the standard: no X_mirrorLinkVersion (a car then assumes 1.0), and no signatures on the device description and application list, which need certification.
+
+NcmShare picks TETHERING_NCM for ncmN and TETHERING_VIRTUAL for other names. In Android 17, TetheringRequest rejects local-only scope for virtual tethering, so it always asks for the user's consent flag. It uses reflection because the API is not in the public SDK.
 
 ## Code and next work
 

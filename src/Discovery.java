@@ -8,6 +8,11 @@ final class Discovery {
     static boolean usb(String name) {
         return name.matches("(usb|ncm|rndis|gsi|ecm)[0-9]+");
     }
+    /** MirrorLink phones must use 192.168.2-127.x on USB (ETSI TS 103 544-1, 5.4.1). */
+    static boolean carRange(InetAddress ip) {
+        byte[] b=ip.getAddress();
+        return b.length==4&&(b[0]&255)==192&&(b[1]&255)==168&&b[2]>=2;
+    }
     static String classify(String message) {
         String[] lines=message.toLowerCase(Locale.ROOT).split("\\r?\\n");
         if(lines.length==0 || !lines[0].equals("m-search * http/1.1"))return "";
