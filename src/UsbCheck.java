@@ -56,9 +56,7 @@ public class UsbCheck extends Activity {
             .setNegativeButton("Cancel",null).show();
         });
         share.setEnabled(false);
-        history=line(l,"Session log",14,0xff99ddd5);
-        history.setTextIsSelectable(true);
-        button(l,"Copy status",v->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("AygoBridge",status.getText()+"\n"+events)));
+        // Above the log, which grows and would push it off the page.
         line(l,"Car screen (tap it to try)",19,Color.WHITE);
         preview=new ImageView(this);preview.setAdjustViewBounds(true);
         l.addView(preview,-1,-2);
@@ -70,6 +68,9 @@ public class UsbCheck extends Activity {
             return true;
         });
         line(l,"Apps you tap in the car open on a separate screen when the helper runs, and on the phone when it does not. Audio stays on the phone or Bluetooth.",15,0xffb3c5d5);
+        history=line(l,"Session log",14,0xff99ddd5);
+        history.setTextIsSelectable(true);
+        button(l,"Copy status",v->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("AygoBridge",status.getText()+"\n"+events)));
         button(l,"Back to launcher",v->finish());
         Bitmap badge=Bitmap.createBitmap(128,128,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(badge);cv.drawColor(0xff183c32);Paint pen=new Paint(1);pen.setTextSize(48);pen.setColor(0xff75e3cc);cv.drawText("A",43,87,pen);java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();badge.compress(Bitmap.CompressFormat.PNG,100,data);Link.icon=data.toByteArray();ui.post(tick);ui.post(refresh);begin();
     }
