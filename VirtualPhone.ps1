@@ -64,6 +64,8 @@ switch($Action){
   if(!(Test-Path $emulator)){throw 'Install the SDK package "emulator"'}
   $apk="$PSScriptRoot\build\AygoBridge.apk"
   if(!(Test-Path $apk)){throw 'Run ./Build.ps1 first'}
+  $java=if(Get-Command java -ErrorAction SilentlyContinue){'java'}else{"$env:JAVA_HOME\bin\java.exe"}
+  if($java -ne 'java' -and !(Test-Path $java)){throw 'Install Java and set JAVA_HOME'}
   if((& $emulator -list-avds) -notcontains $name){
    $tools="$sdk\cmdline-tools\latest\bin"
    & "$tools\sdkmanager.bat" $Image
@@ -76,7 +78,7 @@ switch($Action){
    $phoneUdp=$LinkPort+2
    $bridgeUdp=$LinkPort+3
    $phone=Start-Process $emulator -PassThru -ArgumentList "-avd $name -port $Port -no-snapshot -qemu -netdev socket,id=car,udp=127.0.0.1:$bridgeUdp,localaddr=127.0.0.1:$phoneUdp -device virtio-net-pci,netdev=car,mac=02:00:00:00:07:02"
-   Start-Process java -WindowStyle Hidden -ArgumentList "`"$PSScriptRoot\tools\LinkBridge.java`" $LinkPort $phoneUdp $bridgeUdp $($phone.Id)" -RedirectStandardOutput "$PSScriptRoot\build\bridge.log" -RedirectStandardError "$PSScriptRoot\build\bridge-errors.log"
+   Start-Process $java -WindowStyle Hidden -ArgumentList "`"$PSScriptRoot\tools\LinkBridge.java`" $LinkPort $phoneUdp $bridgeUdp $($phone.Id)" -RedirectStandardOutput "$PSScriptRoot\build\bridge.log" -RedirectStandardError "$PSScriptRoot\build\bridge-errors.log"
   }
   Wait-Phone sys.boot_completed 1
   Phone install -r $apk | Out-Null
