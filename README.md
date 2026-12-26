@@ -4,7 +4,7 @@ Experimental Android MirrorLink server for parked Toyota Aygo x-touch. Independe
 
 ## Status
 
-The installed S25 Android 17 build can expose the phone's USB NCM function as usb0 when Android's privileged virtual-tethering path is started from a shell helper. The Toyota then gets DHCP, discovers the server, fetches UPnP descriptions and requests the application list. It queries both listed IDs. It has never requested an icon or sent LaunchApplication. The user still sees an empty MirrorLink screen. No head-unit video or touch has been demonstrated.
+The installed S25 Android 17 build can expose the phone's USB NCM function as usb0 when Android's privileged virtual-tethering path is started from a shell helper. The Toyota then gets DHCP, discovers the server, fetches UPnP descriptions and requests the application list. It queries both listed IDs. It has never requested an icon or sent LaunchApplication, and the user sees an empty MirrorLink screen. The real 0810 firmware's UI binary explains this: it launches a listed app only when the app's provider is a vendor it recognises. As of 0.14 the advertised provider is `SAMSUNG_ELECTRONICS` (see AGENTS.md). This is read from the firmware and not yet confirmed on the car; no head-unit video or touch has been demonstrated.
 
 The phone draws an 800 x 480 dashboard with shortcuts for Google Maps, Flitsmeister and Spotify, plus media controls. Optional phone screen sharing requires explicit Android capture consent. This prototype does not implement Android Auto and is not certified. A working USB IPv4 interface is required. The application cannot enable NCM or DHCP by itself, so a helper does it over adb (see USB network).
 

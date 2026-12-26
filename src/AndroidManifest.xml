@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aygobridge" android:versionCode="13" android:versionName="0.13">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aygobridge" android:versionCode="14" android:versionName="0.14">
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
  <uses-permission android:name="android.permission.INTERNET"/>

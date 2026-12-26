@@ -12,6 +12,12 @@ The Toyota discovers the UPnP server, GETs device/service descriptions, subscrib
 
 An earlier version incorrectly escaped the inner appList XML inside the SOAP AppListing argument. Toyota needs nested raw XML. Each value must still sit inside its named output argument, such as `<AppListing><appList>`. Commit ebaa19a dropped that element and 0.13 restores it. The car has not been tested with the restored form. Current Link.handle leaves AppListing, AppStatus and ClientProfile values raw inside their SOAP response tags. Tests Check.java parses the AppList from the actual loopback SOAP response. Do not regress this.
 
+## App provider (why the car showed an empty screen)
+
+The real 0810 firmware was obtained and the UI binary AvMain disassembled. Its launch gate `APL_SPL_SessionMirrorLink::isToyota13DAApplication` (called from `createApplicationInfo`) only launches a listed MirrorLink app when it matches a built-in vendor whitelist, by plain QString/category compare with no certificate on that path: provider == `SAMSUNG_ELECTRONICS`, or provider == `AvMap`, or a Nokia check with appCategory in {0x00010001 home, 0x00020000 phone, 0x00050000 nav}, or a MirrorLink CTS test-app identity. Any other provider is listed but never launched, which is the empty screen reported on the car.
+
+As of 0.14 the advertised `<provider>` is set to `SAMSUNG_ELECTRONICS` (owner's choice; phone is a Samsung Galaxy). The app name stays `AygoBridge`; AygoBridge is independent and not affiliated with Samsung. No signature is forged; only the provider field is set so the car's own vendor check passes. This is read from the real firmware and is NOT yet verified on the car. Check.java asserts both entries carry this provider.
+
 ## Reference APK
 
 The public RCD330 Android Auto bridge at https://github.com/austine-roy/rcd330-mirrorlink/releases/tag/working-audio was verified against its published SHA256. Its class dex was disassembled to local ignored working files, not added to this repo. It contains reference layouts with appID 0x1 VNC server category F0000001 and appID 0x2 home category 00010001, both with 128 x 128 PNG at /icons/static-test-v1.png, profile ID 0, resourceStatus free and no displayInfo for these entries. Current Link sends matching IDs/categories/icon path and 128-pixel icon. It identifies as uncertified. This other head unit's success does not prove Toyota compatibility.
