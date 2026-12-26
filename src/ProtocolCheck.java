@@ -48,7 +48,10 @@ final class ProtocolCheck {
                 if(picture[0]!=0)check(distinct>1000);
                 check(tap[0]==112);
                 Rfb.send(out,12,3<<16);
-                check(in.readInt()==0x800b0004&&in.readInt()==0x14030000&&in.read()==-1);
+                check(in.readInt()==0x800b0004&&in.readInt()==0x14030000);
+                // The screen stays up in restricted driving mode, so the link must keep answering.
+                Rfb.send(out,12,2<<16);
+                check(in.readInt()==0x800b0004&&in.readInt()==0x14020000);
             }
         }
     }
