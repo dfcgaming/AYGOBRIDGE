@@ -14,9 +14,17 @@ An earlier version incorrectly escaped the inner appList XML inside the SOAP App
 
 ## App provider (why the car showed an empty screen)
 
-The real 0810 firmware was obtained and the UI binary AvMain disassembled. Its launch gate `APL_SPL_SessionMirrorLink::isToyota13DAApplication` (called from `createApplicationInfo`) only launches a listed MirrorLink app when it matches a built-in vendor whitelist, by plain QString/category compare with no certificate on that path: provider == `SAMSUNG_ELECTRONICS`, or provider == `AvMap`, or a Nokia check with appCategory in {0x00010001 home, 0x00020000 phone, 0x00050000 nav}, or a MirrorLink CTS test-app identity. Any other provider is listed but never launched, which is the empty screen reported on the car.
+The real 0810 firmware was obtained, booted in a VM and its UI binary AvMain disassembled. Its launch gate `APL_SPL_SessionMirrorLink::isToyota13DAApplication` (called from `createApplicationInfo`) lists a MirrorLink app only when it matches a built-in vendor identity, by plain string/category compare with no certificate on that path. The firmware's own debug log confirmed, with `listing = 0` for an unrecognised app, that this is why the car showed an empty screen.
 
-As of 0.14 the advertised `<provider>` is set to `SAMSUNG_ELECTRONICS` (owner's choice; phone is a Samsung Galaxy). The app name stays `AygoBridge`; AygoBridge is independent and not affiliated with Samsung. No signature is forged; only the provider field is set so the car's own vendor check passes. This is read from the real firmware and is NOT yet verified on the car. Check.java asserts both entries carry this provider.
+The Samsung identity (code at 0x546860) was proven on the firmware to need ALL of the following; removing any one gives `listing = 0`:
+
+1. device.xml `<manufacturer>` = `SAMSUNG_ELECTRONICS`
+2. app `<providerName>` = `Samsung Electronics` — this exact tag (the firmware ignores `<provider>`, which 0.14 wrongly used) and this exact capitalisation
+3. `remotingInfo` protocolID `VNC`
+4. `appInfo` appCategory `0x00010001`
+5. `displayInfo` contentCategory with bit `0x00010000` set
+
+The icon does not have to be served for listing. Only app id 2 needs to list; id 1 stays the VNC-category Display entry. `Link.java` sends all five on id 2 and `Check.java` asserts the providerName, contentCategory and device manufacturer. The owner (d) chose the Samsung identity; the app name stays `AygoBridge`, which is independent and not affiliated with Samsung, and no signature is forged. Note 0.14's `<provider>` change had no effect on the car and is corrected here. Listing is proven on the firmware; end-to-end LaunchApplication delivery (tap -> the phone receiving LaunchApplication) is still being verified, so list-and-launch is not yet proven end to end.
 
 ## Reference APK
 
