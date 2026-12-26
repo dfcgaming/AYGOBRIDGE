@@ -9,11 +9,14 @@ $emulator="$sdk\emulator\emulator.exe"
 # Always name the emulator, so that a real phone on USB is never touched.
 $serial="emulator-$Port"
 function Phone {
- $out=& $adb -s $serial @args 2>&1 | Out-String
+ # Windows PowerShell turns any stderr text of a program into an error; judge adb by its exit code.
+ $ErrorActionPreference='Continue'
+ $out=& $adb -s $serial @args 2>&1 | ForEach-Object {"$_"} | Out-String
  if($LASTEXITCODE){throw "adb $args failed: $out"}
  $out.Trim()
 }
 function Wait-Phone([string]$Property,[string]$Value) {
+ $ErrorActionPreference='Continue'
  $end=(Get-Date).AddMinutes(15)
  while((& $adb -s $serial shell getprop $Property 2>$null | Out-String).Trim() -ne $Value){
   if((Get-Date) -gt $end){throw "The virtual phone did not reach $Property=$Value in 15 minutes"}
