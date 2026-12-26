@@ -27,7 +27,7 @@ final class Link implements Closeable {
     volatile InetAddress owner;
     volatile ServerSocket http,rfb;
     volatile MulticastSocket udp;
-    volatile int size=128;volatile boolean live=false;volatile String launchedId="";
+    volatile int size=128;volatile boolean live=false;
     volatile Runnable onEnd=()->{};
     Link(InetAddress addr,int bits,Consumer<String> logger,Rfb.Panel view){
         ip=addr;prefix=bits;log=logger;panel=view;
@@ -173,16 +173,16 @@ final class Link implements Closeable {
                 if((k<4?0:1)!=i||!action.equals(SERVICE+t+":1#"+a[0]))continue;
                 String value="<clientProfile><clientID>1</clientID></clientProfile>";
                 switch(k){
-                    case 0:log.accept("Profile "+(payload.contains("<ProfileID>0</ProfileID>")?"zero":"other"));value=app.replace(">80<",">"+size+"<").replace("0x00000000</appCategory>","0x00000000</appCategory>");log.accept("AppList response bytes "+value.length()+" "+value.substring(0,Math.min(320,value.length())));break;
-                    case 1:owner=s.getInetAddress();launchedId=payload.replaceAll("(?s).*?<AppID>([^<]+)</AppID>.*","$1");log.accept("Launch requested "+launchedId);value="VNC://"+ip.getHostAddress()+":"+rfb.getLocalPort();break;
-                    case 2:if(client!=null)client.close();owner=null;launchedId="";value="1";break;
+                    case 0:log.accept("Profile "+(payload.contains("<ProfileID>0</ProfileID>")?"zero":"other"));value=app.replace(">80<",">"+size+"<");break;
+                    case 1:owner=s.getInetAddress();value="VNC://"+ip.getHostAddress()+":"+rfb.getLocalPort();break;
+                    case 2:if(client!=null)client.close();owner=null;value="1";break;
                     case 3:
                       String entries="";
                       java.util.regex.Matcher ids=java.util.regex.Pattern.compile("<AppID>([0-9a-fA-FxX*]{1,12})</AppID>").matcher(payload);
                       String asked=ids.find()?ids.group(1):"*";log.accept("Status requested "+asked);
                       for(int id=1;id<=2;id++){
                         if(!asked.equals("*")&&!asked.matches("(?i)(0x)?0*"+id))continue;
-                        String state=live&&("*".equals(asked)||launchedId.equalsIgnoreCase(asked)||launchedId.equalsIgnoreCase("0x"+asked))?"Foreground":"Notrunning";
+                        String state=live?"Foreground":"Notrunning";
                         entries+=tag("appStatus",tag("appID","0x"+id)+tag("status",tag("profileID","0")+tag("statusType",state)));
                       }
                       value="<appStatusList xmlns=\"urn:schemas-upnp-org:tmapplicationserver:appstatus-1-0\">"+entries+"</appStatusList>";break;
@@ -210,4 +210,5 @@ final class Link implements Closeable {
         pool.shutdownNow();
     }
 }
+
 
