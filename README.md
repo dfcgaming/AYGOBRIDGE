@@ -29,6 +29,14 @@ Without the internet option, the helper only works on phones that name the USB n
 
 This version of the helper has not run on a phone yet.
 
+## Virtual phone
+
+`./VirtualPhone.ps1` (Windows, after `./Build.ps1`) opens Google's Android emulator in a window, installs AygoBridge and opens it. The first run downloads an Android image. It needs the SDK packages `emulator` and `cmdline-tools;latest`, and hardware acceleration (`emulator -accel-check`). It only ever addresses the emulator, not a phone on USB.
+
+The phone has a second network card for a head unit VM, on 127.0.0.1:7044. Start that QEMU with `-netdev socket,id=phone,connect=127.0.0.1:7044` and a network card its system supports. The phone is 192.168.7.2 and offers 192.168.7.44 over DHCP. After restarting the phone from its own menu, run `./VirtualPhone.ps1 link` again.
+
+The card is only named `usb0`. USB, the switch to NCM and the `NcmShare` helper are not part of this test.
+
 ## Virtual test
 
 `tests/virtual/run.sh` (Ubuntu 24.04, root) checks the helper against Android 17's TetheringManager classes. It then starts a virtual machine in which a virtual phone and a virtual car talk over a Linux USB NCM link with DHCP, and checks every pixel.
