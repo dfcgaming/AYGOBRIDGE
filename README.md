@@ -29,9 +29,7 @@ Without the internet option, the helper only works on phones that name the USB n
 
 This version of the helper has not run on a phone yet.
 
-## Virtual car screen
-
-`./CarScreen.ps1` opens a window that plays the car's touch screen and connects to a virtual phone. Click it to touch. `./CarScreen.ps1 -Usb` uses a real phone plugged into this computer instead of a car. Start the NCM helper first. The computer needs a driver for USB NCM. This mode has not been tried with a phone.
+## Virtual test
 
 `tests/virtual/run.sh` (Ubuntu 24.04, root) checks the helper against Android 17's TetheringManager classes. It then starts a virtual machine in which a virtual phone and a virtual car talk over a Linux USB NCM link with DHCP, and checks every pixel.
 
