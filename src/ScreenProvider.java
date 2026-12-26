@@ -72,6 +72,7 @@ public class ScreenProvider extends ContentProvider {
         });
     }
     static void key(int code) { send(AppScreen.KEY, false, d -> d.writeInt(code)); }
+    static boolean empty() { return "empty".equals(send(AppScreen.EMPTY, true, d -> {})); }
     static void close() { send(AppScreen.CLOSE, false, d -> {}); }
 
     @Override public boolean onCreate() { return true; }

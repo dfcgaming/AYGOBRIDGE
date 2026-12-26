@@ -45,6 +45,8 @@ final class CarPanel implements Rfb.Panel {
     private String notice = "";
     private int[] strip;
     private volatile int[] shown = new int[W * H];
+    /** The app display's last picture. It sends a new one only when something on it changes. */
+    private int[] latest;
     private ImageReader reader;
     private IBinder openedOn;
 
@@ -175,7 +177,7 @@ final class CarPanel implements Rfb.Panel {
             if (action != MotionEvent.ACTION_DOWN) return;
             if (showingApp) {
                 if (y < 160) home();
-                else if (y < 320) commands.execute(() -> ScreenProvider.key(KeyEvent.KEYCODE_BACK));
+                else if (y < 320) back();
                 else media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
                 return;
             }
@@ -202,6 +204,16 @@ final class CarPanel implements Rfb.Panel {
         touch(MotionEvent.ACTION_UP, x, y);
     }
 
+    private void back() {
+        commands.execute(() -> ScreenProvider.key(KeyEvent.KEYCODE_BACK));
+        // Back on an app's first page closes it and leaves an empty screen.
+        int[] strip = this.strip;
+        handler.postDelayed(() -> {
+            if (!ScreenProvider.empty()) return;
+            synchronized (this) { if (showingApp && strip == this.strip) home(); }
+        }, 700);
+    }
+
     private void media(int code) {
         AudioManager audio = context.getSystemService(AudioManager.class);
         for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) audio.dispatchMediaKeyEvent(new KeyEvent(action, code));
@@ -213,12 +225,17 @@ final class CarPanel implements Rfb.Panel {
             return;
         }
         waiting(app.name);
+        int[] wait = shown;
         showingApp = true;
         commands.execute(() -> {
             String error = ready();
             if (error.isEmpty()) error = ScreenProvider.launch(app.component);
             if (error.isEmpty()) {
                 log.accept("Opened " + app.name + " on the car screen");
+                // An app that was still open there may have nothing new to draw.
+                handler.postDelayed(() -> {
+                    synchronized (this) { if (showingApp && shown == wait && latest != null) shown = latest; }
+                }, 1000);
                 return;
             }
             log.accept("Cannot open " + app.name + ": " + error);
@@ -234,6 +251,7 @@ final class CarPanel implements Rfb.Panel {
         IBinder helper = ScreenProvider.helper;
         if (helper != null && helper == openedOn) return "";
         if (reader != null) reader.close();
+        synchronized (this) { latest = null; }
         reader = ImageReader.newInstance(W - STRIP, H, PixelFormat.RGBA_8888, 3);
         reader.setOnImageAvailableListener(this::frame, handler);
         String error = ScreenProvider.open(reader.getSurface(), W - STRIP, H, DENSITY);
@@ -259,7 +277,10 @@ final class CarPanel implements Rfb.Panel {
                     next[to++] = (c & 0xff) << 16 | c & 0xff00 | c >> 16 & 0xff;
                 }
             }
-            synchronized (this) { if (showingApp) shown = next; }
+            synchronized (this) {
+                latest = next;
+                if (showingApp) shown = next;
+            }
         } catch (IllegalStateException closed) {
             // The reader was replaced while this frame was on its way.
         }

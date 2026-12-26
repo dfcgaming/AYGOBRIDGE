@@ -20,7 +20,7 @@ import java.util.Locale;
  */
 public final class AppScreen extends Binder {
     static final String AUTHORITY = "local.aygobridge.screen";
-    static final int OPEN = 1, LAUNCH = 2, TOUCH = 3, KEY = 4, CLOSE = 5;
+    static final int OPEN = 1, LAUNCH = 2, TOUCH = 3, KEY = 4, CLOSE = 5, EMPTY = 6;
 
     // DisplayManager flags that are not in the public SDK, with the Android version that added them.
     private static final int SUPPORTS_TOUCH = 1 << 6, DESTROY_CONTENT = 1 << 8;
@@ -56,7 +56,7 @@ public final class AppScreen extends Binder {
     }
 
     @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
-        if (code < OPEN || code > CLOSE) return super.onTransact(code, data, reply, flags);
+        if (code < OPEN || code > EMPTY) return super.onTransact(code, data, reply, flags);
         if (Binder.getCallingUid() != owner) throw new SecurityException("Only AygoBridge may use this");
         long caller = Binder.clearCallingIdentity();
         try {
@@ -67,6 +67,7 @@ public final class AppScreen extends Binder {
             case TOUCH: touch(data.readInt(), data.readInt(), data.readInt()); break;
             case KEY: key(data.readInt()); break;
             case CLOSE: close(); break;
+            case EMPTY: error = empty() ? "empty" : ""; break;
             }
             if (reply != null) reply.writeString(error);
         } catch (Exception e) {
@@ -87,6 +88,20 @@ public final class AppScreen extends Binder {
             surface, displayFlags(Build.VERSION.SDK_INT));
         if (display == null) throw new IOException("Android made no display");
         log("Car screen is display " + display.getDisplay().getDisplayId());
+        keyboardHere();
+    }
+
+    /** Shows the keyboard on the car screen. Android would otherwise put it on the phone's own screen. */
+    private void keyboardHere() {
+        try {
+            Object windows = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null);
+            Class<?> api = Class.forName("android.view.IWindowManager");
+            if (Build.VERSION.SDK_INT >= 31) api.getMethod("setDisplayImePolicy", int.class, int.class).invoke(windows, id(), 0);
+            else api.getMethod("setShouldShowIme", int.class, boolean.class).invoke(windows, id(), true);
+        } catch (Exception e) {
+            Throwable cause = e instanceof InvocationTargetException && e.getCause() != null ? e.getCause() : e;
+            log("The keyboard stays on the phone's own screen: " + cause);
+        }
     }
 
     synchronized void close() {
@@ -110,10 +125,25 @@ public final class AppScreen extends Binder {
         return out.contains("Error") || out.contains("Exception") ? out.trim() : "";
     }
 
+    /** Whether no app is visible on the car screen any more, such as after Back on an app's first page. */
+    private boolean empty() throws IOException {
+        String on = "displayId=" + id() + " ";
+        boolean here = false, listed = false;
+        for (String line : run("am", "stack", "list").split("\n")) {
+            if (line.contains("displayId=")) here = (line + " ").contains(on);
+            else if (line.contains("taskId=")) {
+                listed = true;
+                if (here && line.contains("visible=true")) return false;
+            }
+        }
+        return listed;
+    }
+
     private synchronized void touch(int action, int x, int y) throws Exception {
         long now = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) downTime = now;
         MotionEvent.PointerProperties finger = new MotionEvent.PointerProperties();
+        finger.id = 0; // The default is invalid, and Android then refuses the touch.
         finger.toolType = MotionEvent.TOOL_TYPE_FINGER;
         MotionEvent.PointerCoords at = new MotionEvent.PointerCoords();
         at.x = x;
