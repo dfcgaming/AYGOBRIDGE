@@ -47,7 +47,7 @@ Some apps refuse to open on a second screen. Apps that block screenshots stay bl
 
 `./VirtualPhone.ps1` (Windows, after `./Build.ps1`) opens Google's Android emulator in a window, installs AygoBridge and opens it. The first run downloads an Android image. It needs the SDK packages `emulator` and `cmdline-tools;latest`, and hardware acceleration (`emulator -accel-check`). It only ever addresses the emulator, not a phone on USB.
 
-The phone has a second network card for a head unit VM, on 127.0.0.1:7044. Start that QEMU with `-netdev socket,id=phone,connect=127.0.0.1:7044` and a network card its system supports. The phone is 192.168.7.2 and offers 192.168.7.44 over DHCP. After restarting the phone from its own menu, run `./VirtualPhone.ps1 link` again.
+The phone has a second network card for a head unit VM, on 127.0.0.1:7044. Start that QEMU with `-netdev socket,id=phone,connect=127.0.0.1:7044` and a network card its system supports. `tools/LinkBridge.java` sits in between and stops with the phone, because the Windows emulator quits when a TCP link to it drops. The phone is 192.168.7.2 and offers 192.168.7.44 over DHCP. After restarting the phone from its own menu, run `./VirtualPhone.ps1 link` again.
 
 The card is only named `usb0`. USB, the switch to NCM and the `NcmShare` helper are not part of this test.
 

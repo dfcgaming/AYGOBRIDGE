@@ -72,7 +72,11 @@ switch($Action){
    if($LASTEXITCODE){throw 'Could not create the virtual phone'}
   }
   if((& $adb devices | Out-String) -notmatch "(?m)^$serial\s"){
-   Start-Process $emulator -ArgumentList "-avd $name -port $Port -no-snapshot -qemu -netdev socket,id=car,listen=127.0.0.1:$LinkPort -device virtio-net-pci,netdev=car,mac=02:00:00:00:07:02"
+   # The Windows emulator dies when a TCP link drops, so it gets UDP and the bridge offers TCP.
+   $phoneUdp=$LinkPort+2
+   $bridgeUdp=$LinkPort+3
+   $phone=Start-Process $emulator -PassThru -ArgumentList "-avd $name -port $Port -no-snapshot -qemu -netdev socket,id=car,udp=127.0.0.1:$bridgeUdp,localaddr=127.0.0.1:$phoneUdp -device virtio-net-pci,netdev=car,mac=02:00:00:00:07:02"
+   Start-Process java -WindowStyle Hidden -ArgumentList "`"$PSScriptRoot\tools\LinkBridge.java`" $LinkPort $phoneUdp $bridgeUdp $($phone.Id)" -RedirectStandardOutput "$PSScriptRoot\build\bridge.log" -RedirectStandardError "$PSScriptRoot\build\bridge-errors.log"
   }
   Wait-Phone sys.boot_completed 1
   Phone install -r $apk | Out-Null
