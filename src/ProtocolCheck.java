@@ -4,6 +4,9 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 final class ProtocolCheck {
     static void check(boolean ok)throws IOException{if(!ok)throw new IOException("Unexpected protocol reply");}
+    static byte[] soap(String action)throws Exception{
+        InetAddress ip=InetAddress.getByName("127.0.0.1");try(Link l=new Link(ip,32,t->{},new Rfb.Panel(){public int[] pixels(){return new int[800*480];}public void press(int x,int y){}})){int port=l.start(null,false);try(Socket s=new Socket(ip,port)){s.setSoTimeout(2500);String req="POST /TmApplicationServer HTTP/1.1\r\nHost: 127.0.0.1\r\nSOAPAction: \""+Link.SERVICE+Link.types[0]+":1#"+action+"\"\r\nContent-Length: 0\r\n\r\n";s.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));ByteArrayOutputStream data=new ByteArrayOutputStream();byte[] buf=new byte[2048];int n;while((n=s.getInputStream().read(buf))!=-1)data.write(buf,0,n);return data.toByteArray();}}
+    }
     static void run()throws Exception{run(new int[800*480]);}
     static void run(int[] picture)throws Exception{
         InetAddress ip=InetAddress.getByName("127.0.0.1");
@@ -50,4 +53,3 @@ final class ProtocolCheck {
         }
     }
 }
-

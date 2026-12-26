@@ -1,7 +1,27 @@
 # Development notes
 
-Keep testing parked. Do not claim certification or override head-unit safety restrictions. Keep local device identifiers, captured logs, keys, APKs and machine-specific paths out of Git.
+## Latest evidence
 
-Start with src/Link.java for SSDP, SOAP, events and VNC endpoint selection. The car asked for profile 0, wildcard filter and a 128 x 128 PNG at depth 24. It queried both IDs after event notification. That does not prove listing acceptance. No icon GET or LaunchApplication was seen. Reconnect USB to reset the head-unit session.
+The test car is a 2017 Toyota Aygo x-touch. The phone is a Samsung Galaxy S25 running Android 17.
 
-Version 0.12 uses padded IDs, server 1 and home 2, both with relative icon URLs. Check the listing against ETSI TS 103 544-9 sections 5.2 and 6.2. Test icon fetching, launch, then video separately. Validate requested IDs and session ownership before wider deployment. Inspect Rfb.java for transport, UsbCheck.java for the virtual display and Cast.java for consent-based sharing. ProtocolCheck.java and tests/Check.java are local tests only.
+USB functions are MTP and ADB initially. NCM exposes USB network usb0 but Samsung's normal NCM tether setup fails to start its IP server because the expected interface is ncm0. A shell-UID temporary TETHERING_VIRTUAL request naming usb0 and assigning 192.168.7.2/24 works. DHCP gives the car 192.168.7.44. This temporary helper ran five minutes then stopped. Always verify timer and restore MTP after test. Mobile data may be used. Do not silently repeat sharing without explicit permission.
+
+The Toyota discovers the UPnP server, GETs device/service descriptions, subscribes, sets client profile 0 with PNG 128x128 depth 24, requests a wildcard app list, then queries IDs 1 and 2. Across v0.7-v0.12 and the 128x128 icon change, it has not fetched the icon or issued LaunchApplication. User confirmed empty screen. This remains unresolved.
+
+## Critical protocol fix
+
+An earlier version incorrectly escaped the inner appList XML inside the SOAP AppListing argument. Toyota needs nested raw XML. Current Link.handle leaves AppListing, AppStatus and ClientProfile values raw inside their SOAP response tags. Tests Check.java parses the AppList from the actual loopback SOAP response. Do not regress this.
+
+## Reference APK
+
+The public RCD330 Android Auto bridge at https://github.com/austine-roy/rcd330-mirrorlink/releases/tag/working-audio was verified against its published SHA256. Its class dex was disassembled to local ignored working files, not added to this repo. It contains reference layouts with appID 0x1 VNC server category F0000001 and appID 0x2 home category 00010001, both with 128 x 128 PNG at /icons/static-test-v1.png, profile ID 0, resourceStatus free and no displayInfo for these entries. Current Link sends matching IDs/categories/icon path and 128-pixel icon. It identifies as uncertified. This other head unit's success does not prove Toyota compatibility.
+
+Samsung Galaxy S3 owners historically reported DriveLink working with the Aygo. No actual Samsung server APK or matching car trace was found. Do not use unofficial binaries from random mirrors.
+
+## Code and next work
+
+Link.java contains SSDP, SOAP, app listing, UPnP events and VNC endpoint. UsbCheck.java manages virtual display, shortcuts and USB rediscovery. Rfb.java contains the VNC-like framebuffer wire handling. Cast.java uses Android-granted screen capture.
+
+Next obtain exact raw request/reply XML from an interoperable Aygo-compatible legacy device or official head-unit documentation. Investigate head-unit firmware / MirrorLink version compatibility and app certification filtering. Do not spoof trust/certification. Test a genuine 128 PNG GET and launch only if head unit requests it. Make server/home status independent of unrelated RFB clients. Keep the Start button in sync after USB loss or timeout. Validate VNC context and disconnect handling after launch.
+
+Build.ps1 creates a default private dev signing key under ignored build/. Existing install updates need its original key supplied with -SigningKey and -StorePass. The previously installed development key is only in the local work folder and must never be copied into this repository.

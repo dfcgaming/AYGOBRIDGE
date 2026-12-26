@@ -14,7 +14,7 @@ final class Link implements Closeable {
         {"GetApplicationStatus","AppID","AppStatus"},{"GetMaxNumProfiles","","NumProfilesAllowed"},
         {"SetClientProfile","ProfileID ClientProfile","ResultProfile"},{"GetClientProfile","ProfileID","ClientProfile"}};
     static final String xml="<?xml version=\"1.0\" encoding=\"utf-8\"?>";
-    static byte[] icon=new byte[0]; static final String entry="<app><appID>0x00000002</appID><name>AygoBridge</name><description>Parked dashboard</description><iconList><icon><mimetype>image/png</mimetype><width>80</width><height>80</height><depth>24</depth><url>/icon.png</url></icon></iconList><allowedProfileIDs>0</allowedProfileIDs><remotingInfo><protocolID>VNC</protocolID></remotingInfo><appInfo><appCategory>0x00010001</appCategory></appInfo><displayInfo><contentCategory>0x00000000</contentCategory><trustLevel>0x0000</trustLevel></displayInfo><resourceStatus>free</resourceStatus></app>";
+    static byte[] icon=new byte[0]; static final String entry="<app><appID>0x00000002</appID><name>AygoBridge</name><description>Parked dashboard</description><iconList><icon><mimetype>image/png</mimetype><width>128</width><height>128</height><depth>24</depth><url>/icons/static-test-v1.png</url></icon></iconList><allowedProfileIDs>0</allowedProfileIDs><remotingInfo><protocolID>VNC</protocolID></remotingInfo><appInfo><appCategory>0x00010001</appCategory></appInfo><displayInfo><contentCategory>0x00000000</contentCategory><trustLevel>0x0000</trustLevel></displayInfo><resourceStatus>free</resourceStatus></app>";
     static final String app="<appList>"+entry.replace("0x00000002","0x00000001").replace("AygoBridge","AygoBridge Display").replace("0x00010001","0xF0000001")+entry+"</appList>";
     final InetAddress ip;
     final int prefix;
@@ -27,7 +27,7 @@ final class Link implements Closeable {
     volatile InetAddress owner;
     volatile ServerSocket http,rfb;
     volatile MulticastSocket udp;
-    volatile int size=80;volatile boolean live=false;
+    volatile int size=128;volatile boolean live=false;volatile String launchedId="";
     volatile Runnable onEnd=()->{};
     Link(InetAddress addr,int bits,Consumer<String> logger,Rfb.Panel view){
         ip=addr;prefix=bits;log=logger;panel=view;
@@ -157,10 +157,10 @@ final class Link implements Closeable {
                 }).start();return;
             }
         }
-        if(first.startsWith("GET /icon.png ")){
-            byte[] img=icon;if(size!=80){android.graphics.Bitmap src=android.graphics.BitmapFactory.decodeByteArray(icon,0,icon.length);ByteArrayOutputStream buf=new ByteArrayOutputStream();android.graphics.Bitmap.createScaledBitmap(src,size,size,true).compress(android.graphics.Bitmap.CompressFormat.PNG,100,buf);img=buf.toByteArray();} OutputStream os=s.getOutputStream();
+        if(first.startsWith("GET /icon.png ")||first.startsWith("GET /icons/static-test-v1.png ")){
+            byte[] img=icon;if(size!=128){android.graphics.Bitmap src=android.graphics.BitmapFactory.decodeByteArray(icon,0,icon.length);ByteArrayOutputStream buf=new ByteArrayOutputStream();android.graphics.Bitmap.createScaledBitmap(src,size,size,true).compress(android.graphics.Bitmap.CompressFormat.PNG,100,buf);img=buf.toByteArray();} OutputStream os=s.getOutputStream();
             os.write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: "+img.length+"\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-            os.write(img);os.flush();log.accept("Dashboard icon requested");return;
+            os.write(img);os.flush();log.accept("Dashboard icon requested 128x128");return;
         }
         if(first.startsWith("GET /device.xml ")){body=device();log.accept("Device description requested");}
         for(int i=0;i<2;i++){
@@ -173,17 +173,17 @@ final class Link implements Closeable {
                 if((k<4?0:1)!=i||!action.equals(SERVICE+t+":1#"+a[0]))continue;
                 String value="<clientProfile><clientID>1</clientID></clientProfile>";
                 switch(k){
-                    case 0:log.accept("Profile "+(payload.contains("<ProfileID>0</ProfileID>")?"zero":"other"));value=app.replace(">80<",">"+size+"<");break;
-                    case 1:owner=s.getInetAddress();value="VNC://"+ip.getHostAddress()+":"+rfb.getLocalPort();break;
-                    case 2:if(client!=null)client.close();owner=null;value="1";break;
+                    case 0:log.accept("Profile "+(payload.contains("<ProfileID>0</ProfileID>")?"zero":"other"));value=app.replace(">80<",">"+size+"<").replace("0x00000000</appCategory>","0x00000000</appCategory>");log.accept("AppList response bytes "+value.length()+" "+value.substring(0,Math.min(320,value.length())));break;
+                    case 1:owner=s.getInetAddress();launchedId=payload.replaceAll("(?s).*?<AppID>([^<]+)</AppID>.*","$1");log.accept("Launch requested "+launchedId);value="VNC://"+ip.getHostAddress()+":"+rfb.getLocalPort();break;
+                    case 2:if(client!=null)client.close();owner=null;launchedId="";value="1";break;
                     case 3:
                       String entries="";
                       java.util.regex.Matcher ids=java.util.regex.Pattern.compile("<AppID>([0-9a-fA-FxX*]{1,12})</AppID>").matcher(payload);
                       String asked=ids.find()?ids.group(1):"*";log.accept("Status requested "+asked);
                       for(int id=1;id<=2;id++){
                         if(!asked.equals("*")&&!asked.matches("(?i)(0x)?0*"+id))continue;
-                        String state=live?"Foreground":"Notrunning";
-                        entries+=tag("appStatus",tag("appID","0x0000000"+id)+tag("status",tag("profileID","0")+tag("statusType",state)));
+                        String state=live&&("*".equals(asked)||launchedId.equalsIgnoreCase(asked)||launchedId.equalsIgnoreCase("0x"+asked))?"Foreground":"Notrunning";
+                        entries+=tag("appStatus",tag("appID","0x"+id)+tag("status",tag("profileID","0")+tag("statusType",state)));
                       }
                       value="<appStatusList xmlns=\"urn:schemas-upnp-org:tmapplicationserver:appstatus-1-0\">"+entries+"</appStatusList>";break;
                     case 5:
@@ -196,7 +196,7 @@ final class Link implements Closeable {
                     case 4:value="1";break;
                 }
                 log.accept(a[0]);
-                body=xml+"<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:"+a[0]+"Response xmlns:u=\""+SERVICE+t+":1\">"+tag(a[2],escape(value))+"</u:"+a[0]+"Response></s:Body></s:Envelope>";
+                String arg=value.startsWith("<")?value:tag(a[2],escape(value));body=xml+"<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:"+a[0]+"Response xmlns:u=\""+SERVICE+t+":1\">"+arg+"</u:"+a[0]+"Response></s:Body></s:Envelope>";
             }
         }
         byte[] data=(body==null?"":body).getBytes(StandardCharsets.UTF_8);
@@ -210,14 +210,4 @@ final class Link implements Closeable {
         pool.shutdownNow();
     }
 }
-
-
-
-
-
-
-
-
-
-
 

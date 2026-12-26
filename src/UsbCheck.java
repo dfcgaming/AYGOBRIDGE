@@ -128,7 +128,7 @@ public class UsbCheck extends Activity implements Rfb.Panel {
         l.addView(preview,-1,-2);
         line(l,"Dashboard buttons open apps on the phone while this page is visible. Sharing is view-only. Audio stays on the phone or Bluetooth.",15,0xffb3c5d5);
         button(l,"Back to launcher",v->finish());
-        Bitmap badge=Bitmap.createBitmap(80,80,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(badge);cv.drawColor(0xff183c32);Paint pen=new Paint(1);pen.setTextSize(48);pen.setColor(0xff75e3cc);cv.drawText("A",24,57,pen);java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();badge.compress(Bitmap.CompressFormat.PNG,100,data);Link.icon=data.toByteArray();ui.post(tick);openDisplay();begin();
+        Bitmap badge=Bitmap.createBitmap(128,128,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(badge);cv.drawColor(0xff183c32);Paint pen=new Paint(1);pen.setTextSize(48);pen.setColor(0xff75e3cc);cv.drawText("A",43,87,pen);java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();badge.compress(Bitmap.CompressFormat.PNG,100,data);Link.icon=data.toByteArray();ui.post(tick);openDisplay();begin();
     }
     void log(String s){ui.post(()->{
         if(isDestroyed()||s.equals(last))return;
@@ -187,7 +187,7 @@ public class UsbCheck extends Activity implements Rfb.Panel {
             finally{
                 if(current!=null)current.close();
                 Thread self=Thread.currentThread();
-                ui.post(()->{if(worker==self)stopLink();});
+                ui.post(()->{if(worker==self){running=false;worker=null;link=null;Cast.active=null;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setText("Start USB link");}});
             }
         });worker.start();
     }
@@ -207,8 +207,4 @@ public class UsbCheck extends Activity implements Rfb.Panel {
     protected void onPause(){foreground=false;super.onPause();}
     protected void onDestroy(){if(presentation!=null)presentation.dismiss();if(vd!=null)vd.release();if(reader!=null)reader.close();ui.removeCallbacksAndMessages(null);stopLink();super.onDestroy();}
 }
-
-
-
-
 

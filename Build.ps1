@@ -1,4 +1,4 @@
-param([string]$ToolsVersion='35.0.0',[string]$Platform='android-35')
+param([string]$ToolsVersion='35.0.0',[string]$Platform='android-35',[string]$SigningKey=$env:AYGOBRIDGE_SIGNING_KEY,[string]$StorePass=$env:AYGOBRIDGE_STORE_PASS)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $b="$env:ANDROID_HOME\build-tools\$ToolsVersion"
@@ -16,11 +16,8 @@ try {
  & "$b\aapt2.exe" link -I $lib --manifest src\AndroidManifest.xml -o "$temp\base.apk"
  jar uf "$temp\base.apk" -C "$temp\dex" classes.dex
  & "$b\zipalign.exe" -f 4 "$temp\base.apk" "$temp\aligned.apk"
- if(!(Test-Path build\debug.p12)){
-  keytool -genkeypair -keystore build\debug.p12 -storepass android -alias debug -keyalg RSA -validity 3650 -dname "CN=Android Debug"
- }
- java -jar "$b\lib\apksigner.jar" sign --ks build\debug.p12 --ks-pass pass:android --out build\AygoBridge.apk "$temp\aligned.apk"
+ if(!$SigningKey){$SigningKey='build\debug.p12';$StorePass='android';if(!(Test-Path $SigningKey)){keytool -genkeypair -keystore $SigningKey -storepass $StorePass -alias debug -keyalg RSA -validity 3650 -dname 'CN=Android Debug'|Out-Null}}
+ if(!$StorePass){throw 'Set AYGOBRIDGE_STORE_PASS for an existing signing key'}
+ java -jar "$b\lib\apksigner.jar" sign --ks $SigningKey --ks-pass "pass:$StorePass" --out build\AygoBridge.apk "$temp\aligned.apk"
  java -jar "$b\lib\apksigner.jar" verify build\AygoBridge.apk
 } finally { Pop-Location }
-
-
