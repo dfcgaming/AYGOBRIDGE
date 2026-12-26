@@ -15,13 +15,20 @@ final class Link implements Closeable {
         {"SetClientProfile","ProfileID ClientProfile","ResultProfile"},{"GetClientProfile","ProfileID","ClientProfile"}};
     static final String xml="<?xml version=\"1.0\" encoding=\"utf-8\"?>";
     static byte[] icon=new byte[0];
-    // The Aygo head unit (AvMain, isToyota13DASAMSUNGApplication) only launches a MirrorLink app
-    // whose provider equals "SAMSUNG_ELECTRONICS"; an unrecognised provider is listed but never
-    // launched (empty screen). The provider below is set to pass that check on the owner's own car.
-    // AygoBridge is an independent project and is not made by or affiliated with Samsung; the name
-    // stays AygoBridge. Read from the real 0810 firmware; not certified and not verified in the car.
-    static final String SAMSUNG="SAMSUNG_ELECTRONICS";
-    static final String entry="<app><appID>0x00000002</appID><name>AygoBridge</name><provider>"+SAMSUNG+"</provider><providerURL>http://www.samsung.com</providerURL><description>Parked dashboard</description><iconList><icon><mimetype>image/png</mimetype><width>128</width><height>128</height><depth>24</depth><url>/icons/static-test-v1.png</url></icon></iconList><allowedProfileIDs>0</allowedProfileIDs><remotingInfo><protocolID>VNC</protocolID></remotingInfo><appInfo><appCategory>0x00010001</appCategory></appInfo><displayInfo><contentCategory>0x00000000</contentCategory><trustLevel>0x0000</trustLevel></displayInfo><resourceStatus>free</resourceStatus></app>";
+    // The Aygo head unit (AvMain isToyota13DASAMSUNGApplication, code at 0x546860) lists a MirrorLink
+    // app only when ALL of these are sent, proven on the real 0810 firmware (listing=1); removing any
+    // one drops it to listing=0:
+    //   1. device.xml <manufacturer> == "SAMSUNG_ELECTRONICS"      (see device())
+    //   2. app <providerName> == "Samsung Electronics"             (this exact tag, not <provider>)
+    //   3. remotingInfo protocolID == VNC
+    //   4. appInfo appCategory == 0x00010001
+    //   5. displayInfo contentCategory with bit 0x00010000 set
+    // The icon does not have to be served for listing. AygoBridge is an independent project, not
+    // made by or affiliated with Samsung; the app name stays AygoBridge and no signature is forged.
+    // Listing is proven on the firmware; end-to-end LaunchApplication delivery is still being verified.
+    static final String SAMSUNG="SAMSUNG_ELECTRONICS";   // device.xml <manufacturer>
+    static final String PROVIDER="Samsung Electronics";  // app <providerName>, exact capitalisation
+    static final String entry="<app><appID>0x00000002</appID><name>AygoBridge</name><providerName>"+PROVIDER+"</providerName><description>Parked dashboard</description><iconList><icon><mimetype>image/png</mimetype><width>128</width><height>128</height><depth>24</depth><url>/icons/static-test-v1.png</url></icon></iconList><allowedProfileIDs>0</allowedProfileIDs><remotingInfo><protocolID>VNC</protocolID></remotingInfo><appInfo><appCategory>0x00010001</appCategory></appInfo><displayInfo><contentCategory>0x00010000</contentCategory><trustLevel>0x0000</trustLevel></displayInfo><resourceStatus>free</resourceStatus></app>";
     static final String app="<appList>"+entry.replace("0x00000002","0x00000001").replace("AygoBridge","AygoBridge Display").replace("0x00010001","0xF0000001")+entry+"</appList>";
     final InetAddress ip;
     final int prefix;
@@ -113,7 +120,7 @@ final class Link implements Closeable {
         String services="";
         for(String t:types)services+=tag("service",tag("serviceType",SERVICE+t+":1")+tag("serviceId","urn:upnp-org:serviceId:"+t+"1")+tag("SCPDURL","/"+t+".xml")+tag("controlURL","/"+t)+tag("eventSubURL","/"+t+"/event"));
         return xml+"<root xmlns=\"urn:schemas-upnp-org:device-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion>"+
-            tag("device",tag("deviceType",DEVICE)+tag("friendlyName","AygoBridge")+tag("manufacturer","AygoBridge")+tag("modelName","USB prototype")+tag("UDN",uuid)+tag("serviceList",services))+"</root>";
+            tag("device",tag("deviceType",DEVICE)+tag("friendlyName","AygoBridge")+tag("manufacturer",SAMSUNG)+tag("modelName","USB prototype")+tag("UDN",uuid)+tag("serviceList",services))+"</root>";
     }
     static String scpd(int service){
         String list="",vars="";Set<String> seen=new HashSet<>();
