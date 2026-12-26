@@ -6,7 +6,7 @@ Experimental Android MirrorLink server for parked Toyota Aygo x-touch. Independe
 
 The installed S25 Android 17 build can expose the phone's USB NCM function as usb0 when Android's privileged virtual-tethering path is started from a shell helper. The Toyota then gets DHCP, discovers the server, fetches UPnP descriptions and requests the application list. It queries both listed IDs. It has never requested an icon or sent LaunchApplication, and the user sees an empty MirrorLink screen. The real 0810 firmware's UI binary explains this: it launches a listed app only when the app's provider is a vendor it recognises. As of 0.14 the advertised provider is `SAMSUNG_ELECTRONICS` (see AGENTS.md). This is read from the firmware and not yet confirmed on the car; no head-unit video or touch has been demonstrated.
 
-The phone draws an 800 x 480 dashboard with shortcuts for Google Maps, Flitsmeister and Spotify, plus media controls. Optional phone screen sharing requires explicit Android capture consent. This prototype does not implement Android Auto and is not certified. A working USB IPv4 interface is required. The application cannot enable NCM or DHCP by itself, so a helper does it over adb (see USB network).
+The car screen is an 800 x 480 page with your apps and media controls (see Apps on the car screen). Optional phone screen sharing requires explicit Android capture consent. This prototype does not implement Android Auto and is not certified. A working USB IPv4 interface is required. The application cannot enable NCM or DHCP by itself, so a helper does it over adb (see USB network).
 
 ## Build
 
@@ -28,6 +28,20 @@ MirrorLink runs over USB NCM. The phone must run the DHCP server and use an addr
 Without the internet option, the helper only works on phones that name the USB network `ncm0`. The Galaxy S25 names it `usb0`. Android serves that name only through virtual tethering, which cannot be limited to the USB link, so the car could use mobile data while the helper runs.
 
 This version of the helper has not run on a phone yet.
+
+## Apps on the car screen
+
+When the car opens AygoBridge it shows your apps as icons, with Flitsmeister, Google Maps and Spotify first. Tap one and it opens on a separate 720 x 480 screen that only the car sees. Touches in the car go to that app. The strip on the left has Home, Back and Play / pause. The phone's own screen stays free, and an app that is already open on the phone moves to the car.
+
+Android only lets the adb shell do this, so a helper has to run on the phone:
+
+1. Install AygoBridge, turn on USB debugging and connect the phone to a computer.
+2. Run `./Screen.ps1 start` (Windows) or `./screen.sh start`. `status` shows its log and `stop` ends it.
+3. Open AygoBridge. Its log says "App screen helper connected".
+
+The helper keeps running after you move the cable, until the phone restarts. Only AygoBridge can use it. The car screen also works while the phone is locked (Android 13 and newer), so whoever sits at the car screen can use your apps. Without the helper, apps open on the phone itself.
+
+Some apps refuse to open on a second screen. Apps that block screenshots stay black. Sound stays on the phone or Bluetooth.
 
 ## Virtual phone
 

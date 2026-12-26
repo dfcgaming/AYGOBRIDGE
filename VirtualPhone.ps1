@@ -55,6 +55,7 @@ ip -br addr show usb0
   Phone push $file /data/local/tmp/car-link.sh | Out-Null
  } finally {Remove-Item $file}
  Phone shell sh /data/local/tmp/car-link.sh
+ & "$PSScriptRoot\Screen.ps1" start -Serial $serial | Out-Null
  Phone shell am start -n local.aygobridge/.Dashboard | Out-Null
  "The head unit VM connects with: -netdev socket,id=phone,connect=127.0.0.1:$LinkPort"
 }

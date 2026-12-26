@@ -7,6 +7,8 @@ final class Rfb {
     interface Panel {
         int[] pixels();
         void press(int x,int y);
+        /** Every pointer event: 0 down, 1 up, 2 move, as in MotionEvent. */
+        default void touch(int action,int x,int y){if(action==0)press(x,y);}
     }
     static void send(DataOutputStream out, int type, int... words)throws IOException {
         out.writeByte(128);out.writeByte(type);out.writeShort(words.length*4);
@@ -84,7 +86,8 @@ final class Rfb {
             case 5:{
                 boolean pressed=(in.readUnsignedByte()&1)!=0;
                 int x=in.readUnsignedShort(),y=in.readUnsignedShort();
-                if(pressed&&!down&&x<800&&y<480)panel.press(x,y);
+                if(x<800&&y<480&&(pressed||down))panel.touch(pressed?(down?2:0):1,x,y);
+                else if(down&&!pressed)panel.touch(1,Math.min(x,799),Math.min(y,479));
                 down=pressed;break;}
             case 6:{
                 in.readFully(new byte[3]);int n=in.readInt();
