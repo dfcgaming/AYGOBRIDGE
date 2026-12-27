@@ -38,7 +38,7 @@ SoundTap.java records with AudioSource.REMOTE_SUBMIX as the shell user, inside t
 
 Tested on the Android 15 emulator, helper as uid 2000 in the shell SELinux domain, with a test client on the phone itself in the car's place: 1000 Hz left and 1500 Hz right came back correct, 160 packets a second, none lost in 60 s, worst delay 138 ms. The recording stops 2.5 s after the port closes, and a second start works. Not tested: Samsung, the head unit, the USB link.
 
-The recording follows the phone's media volume, which Android keeps apart for this output (remote_submix). At 5 of 15 the sound is 32 dB too soft; at 15 it is unchanged. Setting it during the recording left the speaker's own volume at 5.
+The recording follows the phone's media volume, which Android keeps apart for this output (remote_submix). At 5 of 15 the sound is 32 dB too soft; at 15 it is unchanged. Setting it during the recording left the speaker's own volume at 5. PhoneSound therefore sets it to full, but only once Android reports remote_submix as the media output (Android 13 and up).
 
 ## Reference APK
 
