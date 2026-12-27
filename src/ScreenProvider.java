@@ -6,6 +6,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
 import android.view.Surface;
+import java.io.IOException;
+import java.io.InputStream;
 
 /** Where the AppScreen helper hands itself to the app, and the app's side of its commands. */
 public class ScreenProvider extends ContentProvider {
@@ -73,6 +75,24 @@ public class ScreenProvider extends ContentProvider {
     }
     static void key(int code) { send(AppScreen.KEY, false, d -> d.writeInt(code)); }
     static boolean empty() { return "empty".equals(send(AppScreen.EMPTY, true, d -> {})); }
+    /** The phone's sound, in the form that Sound.Source describes. */
+    static InputStream sound() throws IOException {
+        IBinder target = helper;
+        if (target == null) throw new IOException("the helper is not running");
+        Parcel data = Parcel.obtain(), reply = Parcel.obtain();
+        try {
+            // An older helper does not know this command and returns false.
+            if (!target.transact(AppScreen.SOUND, data, reply, 0)) throw new IOException("restart the helper, it is an older version");
+            String error = reply.readString();
+            if (error == null || !error.isEmpty()) throw new IOException(String.valueOf(error));
+            return new ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.CREATOR.createFromParcel(reply));
+        } catch (RemoteException | RuntimeException e) {
+            throw new IOException(e.toString());
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
     static void close() { send(AppScreen.CLOSE, false, d -> {}); }
 
     @Override public boolean onCreate() { return true; }

@@ -20,7 +20,7 @@ import java.util.Locale;
  */
 public final class AppScreen extends Binder {
     static final String AUTHORITY = "local.aygobridge.screen";
-    static final int OPEN = 1, LAUNCH = 2, TOUCH = 3, KEY = 4, CLOSE = 5, EMPTY = 6;
+    static final int OPEN = 1, LAUNCH = 2, TOUCH = 3, KEY = 4, CLOSE = 5, EMPTY = 6, SOUND = 7;
 
     // DisplayManager flags that are not in the public SDK, with the Android version that added them.
     private static final int SUPPORTS_TOUCH = 1 << 6, DESTROY_CONTENT = 1 << 8;
@@ -28,7 +28,7 @@ public final class AppScreen extends Binder {
     private static final int OWN_FOCUS = 1 << 14; // 34
 
     /** The display service checks that the package name belongs to the calling UID. */
-    static final class ShellContext extends ContextWrapper {
+    static class ShellContext extends ContextWrapper {
         ShellContext(Context base) { super(base); }
         @Override public String getOpPackageName() { return "com.android.shell"; }
         @Override public String getPackageName() { return "com.android.shell"; }
@@ -56,11 +56,19 @@ public final class AppScreen extends Binder {
     }
 
     @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
-        if (code < OPEN || code > EMPTY) return super.onTransact(code, data, reply, flags);
+        if (code < OPEN || code > SOUND) return super.onTransact(code, data, reply, flags);
         if (Binder.getCallingUid() != owner) throw new SecurityException("Only AygoBridge may use this");
         long caller = Binder.clearCallingIdentity();
         try {
             String error = "";
+            if (code == SOUND) {
+                // A failure is answered below, like for the other commands.
+                try (ParcelFileDescriptor sound = SoundTap.start(context)) {
+                    reply.writeString("");
+                    sound.writeToParcel(reply, 0);
+                }
+                return true;
+            }
             switch (code) {
             case OPEN: open(Surface.CREATOR.createFromParcel(data), data.readInt(), data.readInt(), data.readInt()); break;
             case LAUNCH: error = launch(data.readString()); break;

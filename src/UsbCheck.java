@@ -67,7 +67,7 @@ public class UsbCheck extends Activity {
             if(action<=MotionEvent.ACTION_MOVE)panel.touch(action,(int)(e.getX()*800/v.getWidth()),(int)(e.getY()*480/v.getHeight()));
             return true;
         });
-        line(l,"Apps you tap in the car open on a separate screen when the helper runs, and on the phone when it does not. Audio stays on the phone or Bluetooth.",15,0xffb3c5d5);
+        line(l,"Apps you tap in the car open on a separate screen when the helper runs, and on the phone when it does not. With the helper, the phone's sound plays in the car and not on the phone.",15,0xffb3c5d5);
         history=line(l,"Session log",14,0xff99ddd5);
         history.setTextIsSelectable(true);
         button(l,"Copy status",v->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("AygoBridge",status.getText()+"\n"+events)));
@@ -123,7 +123,7 @@ public class UsbCheck extends Activity {
                             for(InterfaceAddress a:n.getInterfaceAddresses()){
                                 InetAddress ip=a.getAddress();
                                 if(!(ip instanceof Inet4Address)||!(ip.isSiteLocalAddress()||ip.isLinkLocalAddress())||a.getNetworkPrefixLength()<16)continue;
-                                current=new Link(ip,a.getNetworkPrefixLength(),this::log,panel);
+                                current=new Link(ip,a.getNetworkPrefixLength(),this::log,panel);current.speaker=new PhoneSound(this);
                                 current.onEnd=()->{stopService(new Intent(this,Cast.class));log("Display disconnected");};
                                 current.start(n,true);
                                 if(!running||Thread.currentThread().isInterrupted())return;
