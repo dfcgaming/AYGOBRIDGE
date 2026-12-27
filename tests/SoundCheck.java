@@ -69,6 +69,16 @@ final class SoundCheck {
                 // Not every system reports a closed port to the sender. Android does.
                 if(!System.getProperty("os.name").startsWith("Windows"))throw new IOException("Sound went on after the car stopped");
                 System.out.println("SKIPPED: this system does not report a closed UDP port");
+            }else{
+                // The car asks the same port again when MirrorLink is opened a second time.
+                try(DatagramSocket car=new DatagramSocket(0,ip)){
+                    car.setSoTimeout(500);
+                    for(int i=0;;i++){
+                        car.send(new DatagramPacket(new byte[]{1},1,ip,l.sound.port()));
+                        try{car.receive(new DatagramPacket(new byte[1500],1500));break;}catch(SocketTimeoutException e){if(i==9)throw new IOException("No sound the second time");}
+                    }
+                }
+                opened[0]--;
             }
             ProtocolCheck.check(opened[0]==1);
         }

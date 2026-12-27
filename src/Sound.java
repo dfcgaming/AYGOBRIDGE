@@ -33,7 +33,11 @@ final class Sound implements Closeable {
     Sound(Link link, Source source) throws IOException {
         this.link = link;
         this.source = source;
-        socket = new DatagramSocket(new InetSocketAddress(link.ip, 0));
+        // Linux forgets a port that the system picked once the socket disconnects, and the car would
+        // then get no sound the second time. A port that is asked for by number stays.
+        int free;
+        try (DatagramSocket pick = new DatagramSocket(new InetSocketAddress(link.ip, 0))) { free = pick.getLocalPort(); }
+        socket = new DatagramSocket(new InetSocketAddress(link.ip, free));
         Thread worker = new Thread(this::serve, "Car sound");
         worker.setDaemon(true);
         worker.start();

@@ -36,6 +36,10 @@ Read from AvMain and libQtTerminalMode (firmware 0810):
 
 SoundTap.java records with AudioSource.REMOTE_SUBMIX as the shell user, inside the AppScreen helper. It gets apps that refuse screen recording too, and mutes the phone's own speaker while it runs. After an app update the helper must be restarted.
 
+Tested on the Android 15 emulator, helper as uid 2000 in the shell SELinux domain, with a test client on the phone itself in the car's place: 1000 Hz left and 1500 Hz right came back correct, 160 packets a second, none lost in 60 s, worst delay 138 ms. The recording stops 2.5 s after the port closes, and a second start works. Not tested: Samsung, the head unit, the USB link.
+
+The recording follows the phone's media volume, which Android keeps apart for this output (remote_submix). At 5 of 15 the sound is 32 dB too soft; at 15 it is unchanged. Setting it during the recording left the speaker's own volume at 5.
+
 ## Reference APK
 
 The public RCD330 Android Auto bridge at https://github.com/austine-roy/rcd330-mirrorlink/releases/tag/working-audio was verified against its published SHA256. Its class dex was disassembled to local ignored working files, not added to this repo. It contains reference layouts with appID 0x1 VNC server category F0000001 and appID 0x2 home category 00010001, both with 128 x 128 PNG at /icons/static-test-v1.png, profile ID 0, resourceStatus free and no displayInfo for these entries. Current Link sends matching IDs/categories/icon path and 128-pixel icon. It identifies as uncertified. This other head unit's success does not prove Toyota compatibility.
