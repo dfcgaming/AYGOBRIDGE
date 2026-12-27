@@ -29,7 +29,13 @@ final class Link implements Closeable {
     static final String SAMSUNG="SAMSUNG_ELECTRONICS";   // device.xml <manufacturer>
     static final String PROVIDER="Samsung Electronics";  // app <providerName>, exact capitalisation
     static final String entry="<app><appID>0x00000002</appID><name>AygoBridge</name><providerName>"+PROVIDER+"</providerName><description>Parked dashboard</description><iconList><icon><mimetype>image/png</mimetype><width>128</width><height>128</height><depth>24</depth><url>/icons/static-test-v1.png</url></icon></iconList><allowedProfileIDs>0</allowedProfileIDs><remotingInfo><protocolID>VNC</protocolID></remotingInfo><appInfo><appCategory>0x00010001</appCategory></appInfo><displayInfo><contentCategory>0x00010000</contentCategory><trustLevel>0x0000</trustLevel></displayInfo><resourceStatus>free</resourceStatus></app>";
-    static final String app="<appList>"+entry.replace("0x00000002","0x00000001").replace("AygoBridge","AygoBridge Display").replace("0x00010001","0xF0000001")+entry+"</appList>";
+    // The unit plays the phone's sound only when the list has an app with protocolID RTP, a format
+    // list with 99 and appCategory 0xF0000001 (AvMain doEntryActionRTPLaunching, 0x54ca50). It launches
+    // that app by itself when AygoBridge opens, and does not list it.
+    static final String soundEntry=entry.replace("0x00000002","0x00000003").replace("AygoBridge","AygoBridge Sound").replace("0x00010001","0xF0000001").replace("Parked dashboard","Phone sound")
+        .replace("<protocolID>VNC</protocolID>","<protocolID>RTP</protocolID><format>99</format><direction>out</direction>")
+        .replaceAll("<displayInfo>.*</displayInfo>","<audioInfo><audioType>all</audioType></audioInfo>");
+    static final String app="<appList>"+entry.replace("0x00000002","0x00000001").replace("AygoBridge","AygoBridge Display").replace("0x00010001","0xF0000001")+entry+soundEntry+"</appList>";
     final InetAddress ip;
     final int prefix;
     final Consumer<String> log;
@@ -43,6 +49,9 @@ final class Link implements Closeable {
     volatile MulticastSocket udp;
     volatile int size=128;volatile boolean live=false;
     volatile Runnable onEnd=()->{};
+    /** Set before start(). Without it the car gets no sound. */
+    volatile Sound.Source speaker;
+    volatile Sound sound;
     Link(InetAddress addr,int bits,Consumer<String> logger,Rfb.Panel view){
         ip=addr;prefix=bits;log=logger;panel=view;
     }
@@ -54,6 +63,7 @@ final class Link implements Closeable {
     }
     int start(NetworkInterface net,boolean advertise)throws IOException {
         http=new ServerSocket(0,4,ip);rfb=new ServerSocket(0,1,ip);
+        if(speaker!=null)sound=new Sound(this,speaker);
         if(advertise){
             udp=new MulticastSocket(null);udp.setReuseAddress(true);udp.setTimeToLive(1);
             udp.setNetworkInterface(net);
@@ -79,6 +89,8 @@ final class Link implements Closeable {
         });
         return http.getLocalPort();
     }
+    String ids(){return "0x00000001,0x00000002"+(sound==null?"":",0x00000003");}
+    static boolean forSound(String request){return request.matches("(?is).*<AppID>\\s*(0x)?0*3\\s*</AppID>.*");}
     String location(){return "http://"+ip.getHostAddress()+":"+http.getLocalPort();}
     void discovery(InetAddress group){
         String[] targets={"upnp:rootdevice",uuid,DEVICE,SERVICE+types[0]+":1",SERVICE+types[1]+":1"};
@@ -163,7 +175,7 @@ final class Link implements Closeable {
                     try(Socket notify=new Socket()){
                         Thread.sleep(250);if(closed)return;
                         notify.bind(new InetSocketAddress(ip,0));notify.connect(new InetSocketAddress(peer,port),1800);
-                        String data=xml+"<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><AppListUpdate>0x00000001,0x00000002</AppListUpdate></e:property><e:property><AppStatusUpdate>0x00000001,0x00000002</AppStatusUpdate></e:property></e:propertyset>";
+                        String data=xml+"<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><AppListUpdate>"+ids()+"</AppListUpdate></e:property><e:property><AppStatusUpdate>"+ids()+"</AppStatusUpdate></e:property></e:propertyset>";
                         if(first.contains("TmClientProfile"))data=xml+"<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\"><e:property><UnusedProfileIDs></UnusedProfileIDs></e:property></e:propertyset>";
                         String event="NOTIFY "+path+" HTTP/1.1\r\nHOST: "+peer.getHostAddress()+":"+port+"\r\nCONTENT-TYPE: text/xml; charset=\"utf-8\"\r\nNT: upnp:event\r\nNTS: upnp:propchange\r\nSID: "+sid+"\r\nSEQ: 0\r\nContent-Length: "+data.length()+"\r\nConnection: close\r\n\r\n"+data;
                         notify.getOutputStream().write(event.getBytes(StandardCharsets.UTF_8));log.accept("App event sent");
@@ -187,16 +199,16 @@ final class Link implements Closeable {
                 if((k<4?0:1)!=i||!action.equals(SERVICE+t+":1#"+a[0]))continue;
                 String value="<clientProfile><clientID>1</clientID></clientProfile>";
                 switch(k){
-                    case 0:log.accept("Profile "+(payload.contains("<ProfileID>0</ProfileID>")?"zero":"other"));value=app.replace(">80<",">"+size+"<");break;
-                    case 1:owner=s.getInetAddress();value="VNC://"+ip.getHostAddress()+":"+rfb.getLocalPort();break;
-                    case 2:if(client!=null)client.close();owner=null;value="1";break;
+                    case 0:log.accept("Profile "+(payload.contains("<ProfileID>0</ProfileID>")?"zero":"other"));value=(sound==null?app.replace(soundEntry,""):app).replace(">80<",">"+size+"<");break;
+                    case 1:owner=s.getInetAddress();value=sound!=null&&forSound(payload)?"RTP://"+ip.getHostAddress()+":"+sound.port():"VNC://"+ip.getHostAddress()+":"+rfb.getLocalPort();break;
+                    case 2:value="1";if(sound!=null&&forSound(payload))break;if(client!=null)client.close();owner=null;break;
                     case 3:
                       String entries="";
                       java.util.regex.Matcher ids=java.util.regex.Pattern.compile("<AppID>([0-9a-fA-FxX*]{1,12})</AppID>").matcher(payload);
                       String asked=ids.find()?ids.group(1):"*";log.accept("Status requested "+asked);
-                      for(int id=1;id<=2;id++){
+                      for(int id=1;id<=(sound==null?2:3);id++){
                         if(!asked.equals("*")&&!asked.matches("(?i)(0x)?0*"+id))continue;
-                        String state=live?"Foreground":"Notrunning";
+                        String state=(id==3?sound.playing:live)?"Foreground":"Notrunning";
                         entries+=tag("appStatus",tag("appID","0x"+id)+tag("status",tag("profileID","0")+tag("statusType",state)));
                       }
                       value="<appStatusList xmlns=\"urn:schemas-upnp-org:tmapplicationserver:appstatus-1-0\">"+entries+"</appStatusList>";break;
@@ -220,7 +232,7 @@ final class Link implements Closeable {
     }
     public void close(){
         closed=true;
-        for(Closeable c:new Closeable[]{udp,http,rfb,request,client})if(c!=null)try{c.close();}catch(IOException ignored){}
+        for(Closeable c:new Closeable[]{udp,http,rfb,request,client,sound})if(c!=null)try{c.close();}catch(IOException ignored){}
         pool.shutdownNow();
     }
 }

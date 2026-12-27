@@ -26,6 +26,16 @@ The Samsung identity (code at 0x546860) was proven on the firmware to need ALL o
 
 The icon does not have to be served for listing. Only app id 2 needs to list; id 1 stays the VNC-category Display entry. `Link.java` sends all five on id 2 and `Check.java` asserts the providerName, contentCategory and device manufacturer. The owner (d) chose the Samsung identity; the app name stays `AygoBridge`, which is independent and not affiliated with Samsung, and no signature is forged. Note 0.14's `<provider>` change had no effect on the car and is corrected here. Listing is proven on the firmware; end-to-end LaunchApplication delivery (tap -> the phone receiving LaunchApplication) is still being verified, so list-and-launch is not yet proven end to end.
 
+## Sound
+
+Read from AvMain and libQtTerminalMode (firmware 0810):
+
+- `isRTPNecessary` and `doEntryActionRTPLaunching` look for an app with protocolID `RTP`, a comma-separated format list with `99` and appCategory `0xF0000001`. Link.java sends it as app 3. Without it the unit still switches its audio source to MirrorLink and stays silent.
+- The unit launches app 3 itself after app 2 and expects `RTP://ip:port`. It binds UDP 5004, sends one byte to that port, repeats it every 500 ms while nothing arrives, and plays `udpsrc ! rtpL16depay ! audioconvert ! queue ! alsasink`: L16 big endian, 48 kHz, stereo, payload type 99. The queue starts after 115200 bytes (0.6 s), so sound always lags by at least that.
+- It sends nothing when it stops; the port closes and ICMP tells us (Sound.java).
+
+SoundTap.java records with AudioSource.REMOTE_SUBMIX as the shell user, inside the AppScreen helper. It gets apps that refuse screen recording too, and mutes the phone's own speaker while it runs. After an app update the helper must be restarted.
+
 ## Reference APK
 
 The public RCD330 Android Auto bridge at https://github.com/austine-roy/rcd330-mirrorlink/releases/tag/working-audio was verified against its published SHA256. Its class dex was disassembled to local ignored working files, not added to this repo. It contains reference layouts with appID 0x1 VNC server category F0000001 and appID 0x2 home category 00010001, both with 128 x 128 PNG at /icons/static-test-v1.png, profile ID 0, resourceStatus free and no displayInfo for these entries. Current Link sends matching IDs/categories/icon path and 128-pixel icon. It identifies as uncertified. This other head unit's success does not prove Toyota compatibility.
