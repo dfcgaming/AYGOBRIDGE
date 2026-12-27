@@ -45,13 +45,13 @@ public class Check {
    int[] screen=new int[800*480];
    ask(out,false);
    ProtocolCheck.check(update(in,screen)==800*480);same(screen,shown[0]);
-   // Two small changes far apart, and one that is not visible in 16-bit colour.
-   int[] next=shown[0].clone();next[10*800+20]=0xff0000;next[470*800+790]^=0x808080;next[200*800+5]^=1;
+   // Two small changes, and one that is not visible in 16-bit colour.
+   int[] next=shown[0].clone();next[10*800+20]=0xff0000;next[30*800+50]=0xff0000;next[200*800+5]^=1;
    ask(out,true);
    Thread.sleep(100);ProtocolCheck.check(in.available()==0); // Nothing changed yet, so no answer yet.
    synchronized(shown){shown[0]=next;}
-   ProtocolCheck.check(update(in,screen)==2);same(screen,next);
-   // A change on every row goes as one area, and a request made before the picture is read still counts.
+   ProtocolCheck.check(update(in,screen)==31*21);same(screen,next);
+   // A request made before the picture is read still counts.
    int[] last=next.clone();for(int y=0;y<480;y++)for(int x=100;x<700;x++)last[y*800+x]=0x00ff00;
    ask(out,true);synchronized(shown){shown[0]=last;}
    ProtocolCheck.check(update(in,screen)==600*480);same(screen,last);

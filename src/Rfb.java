@@ -1,6 +1,5 @@
 package local.aygobridge;
 import java.io.*;
-import java.util.Arrays;
 import java.util.function.*;
 import java.nio.charset.StandardCharsets;
 
@@ -40,8 +39,6 @@ final class Rfb {
         /** A still picture gets a tiny update this often, so a quiet link is not taken for a dead one. */
         static final long IDLE=5000000000L;
         static final long REPORT=10000000000L;
-        /** Changed areas with fewer unchanged rows than this between them go as one rectangle. */
-        static final int ROW_GAP=24,MAX_AREAS=4;
 
         private final InputStream in;
         private final DataOutputStream out;
@@ -111,18 +108,18 @@ final class Rfb {
                 int c=frame[i];
                 now[i]=bytes==2?c>>8&0xf800|c>>5&0x7e0|c>>3&31:c&0xffffff;
             }
-            int[][] areas=all?new int[][]{{x,y,w,h}}:changes(had,now,x,y,w,h);
+            int[] a=all?new int[]{x,y,w,h}:change(had,now,x,y,w,h);
             source=frame;
-            if(areas.length==0){
+            if(a==null){
                 if(start-Math.max(lastSend,since)<=IDLE){
                     // The new picture looks the same. The request still stands.
                     synchronized(this){if(!asked){asked=true;askedAt=since;}}
                     return true;
                 }
-                areas=new int[][]{{x,y,Math.min(8,w),1}};
+                a=new int[]{x,y,Math.min(8,w),1};
             }
             at=0;
-            int32(areas.length+(context?1:0)); // Message type 0, padding and the number of rectangles.
+            int32(context?2:1); // Message type 0, padding and the number of rectangles.
             if(context){
                 int32(0);int32(W<<16|H);int32(CONTEXT);
                 // The MirrorLink context must carry the launched entry's application ID (2, the
@@ -130,9 +127,9 @@ final class Rfb {
                 // waits on this (m_contextWaitApplicationID) and paints nothing until it matches.
                 int32(2);int32(0);int32(0);int32(0);int32(0);
             }
-            for(int[] a:areas)area(a[0],a[1],a[2],a[3],bytes,bigEndian,rle&&bytes==2&&!bigEndian);
-            // The head unit now has these areas. Outside them nothing changed, or it did not ask.
-            for(int[] a:areas)for(int r=a[1];r<a[1]+a[3];r++)System.arraycopy(now,r*W+a[0],had,r*W+a[0],a[2]);
+            area(a[0],a[1],a[2],a[3],bytes,bigEndian,rle&&bytes==2&&!bigEndian);
+            // The head unit now has this area. Outside it nothing changed, or it did not ask.
+            for(int r=a[1];r<a[1]+a[3];r++)System.arraycopy(now,r*W+a[0],had,r*W+a[0],a[2]);
             hadAny=true;
             long made=System.nanoTime();
             synchronized(out){out.write(wire,0,at);out.flush();}
@@ -158,28 +155,22 @@ final class Rfb {
             reportFrom=sent;reportFrames=0;reportBytes=phoneTime=linkTime=carTime=0;
         }
 
-        /** The changed areas within x,y,w,h, from top to bottom, each as {x,y,width,height}. */
-        static int[][] changes(int[] had,int[] now,int x,int y,int w,int h){
-            int[][] found=new int[MAX_AREAS][];
-            int n=0,left=0,right=0,top=-1,bottom=0;
-            for(int r=y;r<=y+h;r++){
-                int a=0,b=-1;
-                if(r<y+h){
-                    a=r*W+x;b=a+w-1;
-                    while(a<=b&&had[a]==now[a])a++;
-                    while(b>a&&had[b]==now[b])b--;
-                }
-                boolean changed=a<=b;
-                if(top>=0&&(r==y+h||changed&&r-bottom>ROW_GAP&&n<MAX_AREAS-1)){
-                    found[n++]=new int[]{left,top,right-left+1,bottom-top+1};
-                    top=-1;
-                }
-                if(!changed)continue;
-                a-=r*W;b-=r*W;
-                if(top<0){top=r;left=a;right=b;}
+        /**
+         * The smallest area within x,y,w,h that holds every change, as {x,y,width,height}, or null.
+         * It is one area on purpose: the 0810 firmware redraws its whole screen for every
+         * run-length encoded rectangle, however small.
+         */
+        static int[] change(int[] had,int[] now,int x,int y,int w,int h){
+            int left=W,right=-1,top=-1,bottom=0;
+            for(int r=y;r<y+h;r++){
+                int from=r*W,a=x,b=x+w-1;
+                while(a<=b&&had[from+a]==now[from+a])a++;
+                if(a>b)continue;
+                while(had[from+b]==now[from+b])b--;
+                if(top<0)top=r;
                 left=Math.min(left,a);right=Math.max(right,b);bottom=r;
             }
-            return Arrays.copyOf(found,n);
+            return top<0?null:new int[]{left,top,right-left+1,bottom-top+1};
         }
 
         private void int32(int v){
