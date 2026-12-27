@@ -8,9 +8,13 @@ final class Discovery {
     static boolean usb(String name) {
         return name.matches("(usb|ncm|rndis|gsi|ecm)[0-9]+");
     }
+    /** Wi-Fi only counts when the user chose it: anyone on that network could reach the link. */
+    static boolean carries(String name,boolean wifi) {
+        return usb(name)||wifi&&name.matches("wlan[0-9]+");
+    }
     /**
-     * The address for the car link on a USB interface, or null. Android hands out a private one, for
-     * Ethernet tethering mostly 10.x. A link-local one only counts while there is nothing better.
+     * The address for the car link on an interface, or null. Android's tethering picks a private one,
+     * mostly 10.x. A link-local one only counts while there is nothing better.
      */
     static InterfaceAddress address(NetworkInterface n) {
         InterfaceAddress spare=null;

@@ -34,8 +34,10 @@ What a normal app may do on Android 17, read in AOSP android17-release:
 
 - Network: not itself. TETHER_PRIVILEGED and MANAGE_USB are signature|privileged, NETWORK_SETTINGS is signature. TetheringService also requires the last one for any request that names an interface, and since tethering became a public API it refuses apps with only WRITE_SETTINGS. A shell that the app starts has the app's own UID, so no more rights.
 - Android starts DHCP on its own for a phone in NCM mode, but only for names in config_tether_ncm_regexs. The S25 calls the interface usb0.
-- EthernetTracker tracks "(usb|eth)\d+" since Android 15, and does not leave out the phone's own USB side. The user's Ethernet tethering switch may therefore serve usb0. On 2026-12-27 the owner reported that the switch gives the S25 an address; the unit's side is not confirmed yet.
-- The address is random (PrivateAddressCoordinator): 94% 10.x, else 172.16/12 or 192.168. The 0810 firmware has no check on the range. An address of 192.168.7.2 comes from the old helper, not from the switch.
+- Ethernet tethering does not help on the S25. AOSP would track "(usb|eth)\d+" since Android 15, but this phone's filter is "eth\d" (`dumpsys ethernet`, 2026-12-27), so usb0 is skipped.
+- USB tethering switches the S25 to RNDIS (rndis0), which the unit has no driver for. An address like 10.52.110.153 comes from there.
+- With NCM active Android looks for "ncm\d" to serve (`tetherableNcmRegexs`), and usb0 doesn't match. So on this phone nothing without adb gives the car cable an address. 192.168.7.2 on usb0 is a leftover of the old helper until the phone restarts.
+- "Use Wi-Fi" in UsbCheck lets the link run on wlan instead, for a box in the car (NCM to the unit, Wi-Fi to the phone) or the virtual unit. Off at each app start, because RFB has no password. NOT TESTED yet.
 - NCM must already be the phone's USB mode. It was stored earlier with svc usb. No Settings switch for it is known.
 - Screen: Cast mirrors the phone's own screen through MediaProjection. CarTouch, an accessibility service, does the touches and turns the phone to landscape. Android asks for the sharing at each start and stops it when the phone locks.
 - Sound: Cast uses playback capture. An app can refuse it. Not known for Spotify.

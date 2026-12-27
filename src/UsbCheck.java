@@ -48,10 +48,11 @@ public class UsbCheck extends Activity {
         line(l,"Parked test only. Connect a data cable to the car and select MirrorLink. Use a trusted USB connection.",15,0xffc7d7e7);
         status=line(l,"Checking USB?",17,Color.WHITE);
         start=button(l,"Start USB link",v->{if(running)stopLink();else begin();});
-        network=button(l,"Network: open Ethernet tethering",v->{
-            log("Turn on Ethernet tethering while the cable is in. The car may then use mobile data");
-            try{startActivity(new Intent("android.settings.TETHER_SETTINGS"));}
-            catch(RuntimeException e){startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));}
+        network=button(l,"Use Wi-Fi: off",v->{
+            if(wifi){useWifi(false);return;}
+            new AlertDialog.Builder(this).setTitle("Use Wi-Fi for the car link?")
+            .setMessage("For a box in the car, or the virtual car unit on your computer. While the link is on, any device on this Wi-Fi could connect first, see what you share and tap on this phone. Use it only on a network you trust.")
+            .setPositiveButton("Use Wi-Fi",(d,w)->useWifi(true)).setNegativeButton("Cancel",null).show();
         });
         share=button(l,"Show this phone in the car",v->{
             if(Cast.sharing){stopService(new Intent(this,Cast.class));return;}
@@ -108,26 +109,36 @@ public class UsbCheck extends Activity {
     }};
     static int[] opaque(int[] rgb){int[] c=rgb.clone();for(int i=0;i<c.length;i++)c[i]|=0xff000000;return c;}
     Thread worker;
+    /** Off again each time the app starts. */
+    volatile boolean wifi;
+    void useWifi(boolean on){
+        if(running)stopLink();
+        wifi=on;network.setText(on?"Use Wi-Fi: on":"Use Wi-Fi: off");
+        log(on?"Wi-Fi is on for the car link. Press Start USB link":"Wi-Fi is off for the car link");
+    }
     void startIfNeeded(){if(!running)begin();}
     void begin(){
         running=true;start.setText("Stop USB link");getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         startForegroundService(new Intent(this,LinkService.class));
         worker=new Thread(()->{
             Link current=null;
+            // Without this Android drops the unit's searches on Wi-Fi.
+            android.net.wifi.WifiManager.MulticastLock searches=wifi?getSystemService(android.net.wifi.WifiManager.class).createMulticastLock("AygoBridge"):null;
             try{
+                if(searches!=null)searches.acquire();
                 long until=SystemClock.elapsedRealtime()+320000;
                 while(running&&!Thread.currentThread().isInterrupted()){
                     if(current!=null){
                         NetworkInterface n=NetworkInterface.getByInetAddress(current.ip);
-                        InterfaceAddress best=n==null||!n.isUp()||!Discovery.usb(n.getName())?null:Discovery.address(n);
+                        InterfaceAddress best=n==null||!n.isUp()||!Discovery.carries(n.getName(),wifi)?null:Discovery.address(n);
                         // The switch can replace an address that Android gave the cable by itself.
-                        if(best==null||!current.live&&!best.getAddress().equals(current.ip)){log(best==null?"USB network lost, reconnecting":"USB address changed, reconnecting");current.close();current=null;link=null;Thread.sleep(750);continue;}
+                        if(best==null||!current.live&&!best.getAddress().equals(current.ip)){log(best==null?"Network lost, reconnecting":"Address changed, reconnecting");current.close();current=null;link=null;Thread.sleep(750);continue;}
                         if(current.live)until=SystemClock.elapsedRealtime()+320000;
                     }else{
                         String msg="Waiting for Android to provide a USB network. Charging and file transfer alone cannot carry MirrorLink.";
                         for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces())){
-                            if(!Discovery.usb(n.getName()))continue;
-                            msg=n.getName()+" found without an address. Turn on Ethernet tethering (button above).";
+                            if(!Discovery.carries(n.getName(),wifi))continue;
+                            msg=n.getName()+" found without an address";
                             if(!n.isUp())continue;
                             InterfaceAddress a=Discovery.address(n);
                             if(a==null)continue;
@@ -147,6 +158,7 @@ public class UsbCheck extends Activity {
             }catch(InterruptedException ignored){}catch(Exception e){log("USB: "+e);}
             finally{
                 if(current!=null)current.close();
+                if(searches!=null&&searches.isHeld())searches.release();
                 Thread self=Thread.currentThread();
                 ui.post(()->{if(worker==self){running=false;worker=null;link=null;stopService(new Intent(this,LinkService.class));getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setText("Start USB link");}});
             }
