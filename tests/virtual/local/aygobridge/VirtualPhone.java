@@ -19,9 +19,9 @@ public final class VirtualPhone implements Rfb.Panel {
     VirtualPhone(Consumer<String> log) { this.log = log; }
 
     static int[] draw(int pressed) {
-        BufferedImage image = new BufferedImage(800, 480, BufferedImage.TYPE_INT_RGB);
+        BufferedImage image = new BufferedImage(Rfb.W, Rfb.H, BufferedImage.TYPE_INT_RGB);
         // A different colour almost everywhere, so that the check notices shifted pixels.
-        for (int y = 0; y < 480; y++) for (int x = 0; x < 800; x++) image.setRGB(x, y, 9 + y / 12 << 16 | 19 + x / 32 << 8 | 31 + (x + y) / 40);
+        for (int y = 0; y < Rfb.H; y++) for (int x = 0; x < Rfb.W; x++) image.setRGB(x, y, 9 + y / 12 << 16 | 19 + x / 32 << 8 | 31 + (x + y) / 40);
         Graphics2D g = image.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setColor(new Color(0x75e3cc));
@@ -29,7 +29,7 @@ public final class VirtualPhone implements Rfb.Panel {
         g.drawString("AygoBridge", 24, 47);
         g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 20));
         String right = pressed < 0 ? "USB   /   Virtual phone" : "Touched: " + TILES[pressed];
-        g.drawString(right, 776 - g.getFontMetrics().stringWidth(right), 44);
+        g.drawString(right, Rfb.W - 24 - g.getFontMetrics().stringWidth(right), 44);
         for (int i = 0; i < 6; i++) {
             int x = 20 + i % 3 * 256, top = i < 3 ? 74 : 348, height = i < 3 ? 260 : 108;
             g.setColor(new Color(COLORS[i]));
@@ -49,7 +49,7 @@ public final class VirtualPhone implements Rfb.Panel {
             g.drawString(TILES[i], x + 124 - g.getFontMetrics().stringWidth(TILES[i]) / 2, i < 3 ? 283 : 409);
         }
         g.dispose();
-        return image.getRGB(0, 0, 800, 480, null, 0, 800);
+        return image.getRGB(0, 0, Rfb.W, Rfb.H, null, 0, Rfb.W);
     }
 
     public int[] pixels() { return picture; }

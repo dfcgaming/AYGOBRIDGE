@@ -17,7 +17,7 @@ import java.util.function.Consumer;
  * a strip of buttons beside it. The apps run on the AppScreen display, not on the phone's own screen.
  */
 final class CarPanel implements Rfb.Panel {
-    static final int W = 800, H = 480, STRIP = 80, DENSITY = 160;
+    static final int W = Rfb.W, H = Rfb.H, STRIP = 80, DENSITY = 160;
     static final int COLUMNS = 4, TILES = 8;
     private static final int DARK = 0xff09131f, TILE = 0xff1a2a3b, MINT = 0xff75e3cc;
     private static final String[] FIRST = {"nl.flitsmeister", "com.google.android.apps.maps", "com.spotify.music"};
@@ -93,11 +93,11 @@ final class CarPanel implements Rfb.Panel {
     private int pages() { return Math.max(1, (apps.size() + TILES - 1) / TILES); }
 
     static RectF tile(int i) {
-        float x = 12 + (i % COLUMNS) * 195, y = 58 + (i / COLUMNS) * 162;
-        return new RectF(x, y, x + 187, y + 154);
+        float x = 12 + (i % COLUMNS) * 188, y = 52 + (i / COLUMNS) * 139;
+        return new RectF(x, y, x + 180, y + 132);
     }
 
-    static RectF bottom(int i) { return new RectF(12 + i * 156, 390, 12 + i * 156 + 148, 468); }
+    static RectF bottom(int i) { return new RectF(12 + i * 150, H - 82, 12 + i * 150 + 142, H - 12); }
 
     /** The head unit's driving status. Mode 3 means the car reports it is moving. */
     @Override public synchronized void driveMode(int mode) {
@@ -133,7 +133,7 @@ final class CarPanel implements Rfb.Panel {
             p.setColor(on ? TILE : 0xff141d28);
             c.drawRoundRect(r, 20, 20, p);
             int mid = (int) r.centerX();
-            app.icon.setBounds(mid - 42, (int) r.top + 16, mid + 42, (int) r.top + 100);
+            app.icon.setBounds(mid - 42, (int) r.top + 10, mid + 42, (int) r.top + 94);
             app.icon.setAlpha(on ? 255 : 70);
             app.icon.draw(c);
             app.icon.setAlpha(255);
@@ -141,7 +141,7 @@ final class CarPanel implements Rfb.Panel {
             String name = app.name;
             int fits = p.breakText(name, true, r.width() - 20, null);
             if (fits < name.length()) name = name.substring(0, Math.max(1, fits - 1)).trim() + "…";
-            text(c, p, name, mid, (int) r.bottom - 18, 22, on ? Color.WHITE : 0xff5a6b7b, Paint.Align.CENTER);
+            text(c, p, name, mid, (int) r.bottom - 12, 22, on ? Color.WHITE : 0xff5a6b7b, Paint.Align.CENTER);
         }
         String[] names = {"Previous", "Play / pause", "Next", "Page back", "More apps"};
         for (int i = 0; i < names.length; i++) {
@@ -175,8 +175,8 @@ final class CarPanel implements Rfb.Panel {
         String[] names = {"Home", "Back", "Play"};
         for (int i = 0; i < 3; i++) {
             p.setColor(TILE);
-            c.drawRoundRect(new RectF(4, i * 160 + 4, STRIP - 4, i * 160 + 156), 16, 16, p);
-            text(c, p, names[i], STRIP / 2, i * 160 + 88, 22, i == 0 ? MINT : Color.WHITE, Paint.Align.CENTER);
+            c.drawRoundRect(new RectF(4, i * H / 3 + 4, STRIP - 4, (i + 1) * H / 3 - 4), 16, 16, p);
+            text(c, p, names[i], STRIP / 2, i * H / 3 + H / 6 + 8, 22, i == 0 ? MINT : Color.WHITE, Paint.Align.CENTER);
         }
         strip = colours(bmp);
         Bitmap all = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
@@ -204,8 +204,8 @@ final class CarPanel implements Rfb.Panel {
             }
             if (action != MotionEvent.ACTION_DOWN) return;
             if (showingApp) {
-                if (y < 160) home();
-                else if (y < 320) back();
+                if (y < H / 3) home();
+                else if (y < 2 * H / 3) back();
                 else media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
                 return;
             }

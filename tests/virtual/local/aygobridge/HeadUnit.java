@@ -75,8 +75,8 @@ public final class HeadUnit {
     }
 
     static void save(int[] picture) throws IOException {
-        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(800, 480, java.awt.image.BufferedImage.TYPE_INT_RGB);
-        image.setRGB(0, 0, 800, 480, picture, 0, 800);
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(Rfb.W, Rfb.H, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, Rfb.W, Rfb.H, picture, 0, Rfb.W);
         javax.imageio.ImageIO.write(image, "png", new File(saveTo));
     }
 
@@ -115,7 +115,7 @@ public final class HeadUnit {
 
     static void same(int[] got, int[] want, int bytes) {
         for (int i = 0; i < want.length; i++)
-            need(got[i] == (bytes == 2 ? rgb565(want[i]) : want[i] & 0xffffff), "pixel " + i % 800 + "," + i / 800);
+            need(got[i] == (bytes == 2 ? rgb565(want[i]) : want[i] & 0xffffff), "pixel " + i % Rfb.W + "," + i / Rfb.W);
     }
 
     public static void main(String[] args) throws Exception {
@@ -224,7 +224,7 @@ public final class HeadUnit {
             }
             need("1".equals(soap(apps[1], "TmApplicationServer", "TerminateApplication",
                 "<AppID>0x00000002</AppID><ProfileID>0</ProfileID>", "TerminationResult").getTextContent()), "app closed");
-            ok("every pixel of the 800x480 screen is right in " + bytes * 8 + "-bit colour, three touches worked, closed the app");
+            ok("every pixel of the whole screen is right in " + bytes * 8 + "-bit colour, three touches worked, closed the app");
         }
     }
 }

@@ -64,7 +64,7 @@ public class UsbCheck extends Activity {
         preview.setOnTouchListener((v,e)->{
             v.getParent().requestDisallowInterceptTouchEvent(true);
             int action=e.getActionMasked()==MotionEvent.ACTION_CANCEL?MotionEvent.ACTION_UP:e.getActionMasked();
-            if(action<=MotionEvent.ACTION_MOVE)panel.touch(action,(int)(e.getX()*800/v.getWidth()),(int)(e.getY()*480/v.getHeight()));
+            if(action<=MotionEvent.ACTION_MOVE)panel.touch(action,(int)(e.getX()*Rfb.W/v.getWidth()),(int)(e.getY()*Rfb.H/v.getHeight()));
             return true;
         });
         line(l,"Apps you tap in the car open on a separate screen when the helper runs, and on the phone when it does not. With the helper, the phone's sound plays in the car and not on the phone.",15,0xffb3c5d5);
@@ -85,7 +85,7 @@ public class UsbCheck extends Activity {
     final Runnable refresh=new Runnable(){public void run(){
         if(isDestroyed())return;
         int[] now=panel.pixels();
-        if(foreground&&now!=previewed)preview.setImageBitmap(Bitmap.createBitmap(opaque(previewed=now),800,480,Bitmap.Config.ARGB_8888));
+        if(foreground&&now!=previewed)preview.setImageBitmap(Bitmap.createBitmap(opaque(previewed=now),Rfb.W,Rfb.H,Bitmap.Config.ARGB_8888));
         ui.postDelayed(this,100);
     }};
     final Runnable tick=new Runnable(){public void run(){

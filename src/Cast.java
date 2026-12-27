@@ -33,20 +33,20 @@ public class Cast extends Service {
                 public void onStop(){stopSelf();}
             },new Handler(Looper.getMainLooper()));
             thread=new HandlerThread("Frames");thread.start();
-            reader=ImageReader.newInstance(800,480,PixelFormat.RGBA_8888,3);
+            reader=ImageReader.newInstance(Rfb.W,Rfb.H,PixelFormat.RGBA_8888,3);
             reader.setOnImageAvailableListener(r->{
                 try(Image im=r.acquireLatestImage()){
                     if(im==null||ended||current!=active||!current.live)return;
                     Image.Plane p=im.getPlanes()[0];ByteBuffer bytes=p.getBuffer();
-                    int[] rgb=new int[800*480];
-                    for(int y=0;y<480;y++)for(int x=0;x<800;x++){
+                    int[] rgb=new int[Rfb.W*Rfb.H];
+                    for(int y=0;y<Rfb.H;y++)for(int x=0;x<Rfb.W;x++){
                         int k=y*p.getRowStride()+x*p.getPixelStride();
-                        rgb[y*800+x]=((bytes.get(k)&255)<<16)|((bytes.get(k+1)&255)<<8)|(bytes.get(k+2)&255);
+                        rgb[y*Rfb.W+x]=((bytes.get(k)&255)<<16)|((bytes.get(k+1)&255)<<8)|(bytes.get(k+2)&255);
                     }
                     synchronized(Cast.class){if(!ended&&active==current&&current.live)frame=rgb;}
                 }catch(RuntimeException e){if(!ended)stopSelf();}
             },new Handler(thread.getLooper()));
-            display=mp.createVirtualDisplay("AygoBridge",800,480,160,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,null);
+            display=mp.createVirtualDisplay("AygoBridge",Rfb.W,Rfb.H,160,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,null);
             sharing=true;event="Sharing to USB • View only";
         }catch(Exception e){event="Sharing unavailable: "+e.getClass().getSimpleName();stopSelf();}
         return START_NOT_STICKY;
