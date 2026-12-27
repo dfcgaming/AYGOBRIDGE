@@ -31,7 +31,7 @@ jdk=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")
 gcc -shared -fPIC -I"$jdk/include" -I"$jdk/include/linux" "$here/native.c" -o "$b/lib/libframework-connectivity-jni.so"
 javac -nowarn --release 11 -cp "$b/framework.jar" -d "$b/classes" "$root"/src/*.java
 javac -cp "$b/framework.jar" -d "$b/stub" $(find "$here/stub" -name '*.java')
-javac -cp "$b/classes:$b/framework.jar" -d "$b/tests" "$root/tests/Check.java" "$here"/local/aygobridge/*.java
+javac -cp "$b/classes:$b/framework.jar" -d "$b/tests" "$root/tests/Check.java" "$root/tests/SoundCheck.java" "$here"/local/aygobridge/*.java
 java -cp "$b/stub:$b/tests:$b/classes:$b/framework.jar" local.aygobridge.Check
 java -Djava.library.path="$b/lib" -cp "$b/stub:$b/tests:$b/classes:$b/framework.jar" local.aygobridge.NcmShareCheck
 

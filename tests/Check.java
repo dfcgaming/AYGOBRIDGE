@@ -8,7 +8,7 @@ public class Check {
   // The Aygo lists an app only with the full Samsung field set, proven on the real 0810 firmware:
   // <providerName>Samsung Electronics, contentCategory bit 0x00010000, device manufacturer
   // SAMSUNG_ELECTRONICS (plus appCategory 0x00010001 and VNC, checked elsewhere).
-  var providerNames=root.getElementsByTagName("providerName");ProtocolCheck.check(providerNames.getLength()==2);
+  var providerNames=root.getElementsByTagName("providerName");ProtocolCheck.check(providerNames.getLength()==3);
   for(int i=0;i<providerNames.getLength();i++)ProtocolCheck.check(providerNames.item(i).getTextContent().equals("Samsung Electronics"));
   var contentCats=root.getElementsByTagName("contentCategory");ProtocolCheck.check(contentCats.getLength()==2);
   for(int i=0;i<contentCats.getLength();i++)ProtocolCheck.check(contentCats.item(i).getTextContent().equals("0x00010000"));
