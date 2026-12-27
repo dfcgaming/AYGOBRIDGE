@@ -239,12 +239,17 @@ public final class AppScreen extends Binder {
             if (app != null) {
                 close();
                 app = null;
+                said = "";
             }
             String now = "Waiting for AygoBridge to be opened";
             // Asking the provider would start the app, so only do that when it runs already.
             if (!run("pidof", "local.aygobridge").trim().isEmpty()) {
                 app = offer();
-                if (app != null) now = "Ready";
+                if (app != null) {
+                    // Without this, isBinderAlive never notices that the app has gone.
+                    app.linkToDeath(() -> {}, 0);
+                    now = "Ready";
+                }
             }
             if (!now.equals(said)) log(said = now);
         }
