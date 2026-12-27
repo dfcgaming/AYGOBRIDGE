@@ -198,6 +198,19 @@ public final class AppScreen extends Binder {
         Field system = type.getDeclaredField("mSystemThread");
         system.setAccessible(true);
         system.setBoolean(thread, true);
+        // Samsung reads the configuration while it makes the context, and only a normal app start sets this.
+        try {
+            Field config = type.getDeclaredField("mConfigurationController");
+            config.setAccessible(true);
+            if (config.get(thread) == null) {
+                Constructor<?> controller = Class.forName("android.app.ConfigurationController")
+                    .getDeclaredConstructor(Class.forName("android.app.ActivityThreadInternal"));
+                controller.setAccessible(true);
+                config.set(thread, controller.newInstance(thread));
+            }
+        } catch (ClassNotFoundException | NoSuchFieldException | NoSuchMethodException older) {
+            // Android 11 has no such class and does not need it.
+        }
         return new ShellContext((Context) type.getMethod("getSystemContext").invoke(thread));
     }
 
