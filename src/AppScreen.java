@@ -28,7 +28,7 @@ public final class AppScreen extends Binder {
     private static final int OWN_FOCUS = 1 << 14; // 34
 
     /** The display service checks that the package name belongs to the calling UID. */
-    static final class ShellContext extends ContextWrapper {
+    static class ShellContext extends ContextWrapper {
         ShellContext(Context base) { super(base); }
         @Override public String getOpPackageName() { return "com.android.shell"; }
         @Override public String getPackageName() { return "com.android.shell"; }
