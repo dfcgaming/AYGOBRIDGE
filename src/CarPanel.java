@@ -21,6 +21,11 @@ final class CarPanel implements Rfb.Panel {
     static final int COLUMNS = 4, TILES = 8;
     private static final int DARK = 0xff09131f, TILE = 0xff1a2a3b, MINT = 0xff75e3cc;
     private static final String[] FIRST = {"nl.flitsmeister", "com.google.android.apps.maps", "com.spotify.music"};
+    /** Apps the owner allows on the car screen while the car reports it is moving (the Android Auto driving apps). */
+    private static final java.util.Set<String> DRIVE_APPS = new java.util.HashSet<>(Arrays.asList(
+        "nl.flitsmeister", "com.google.android.apps.maps", "com.spotify.music"));
+
+    private static String packageOf(String component) { return component.substring(0, component.indexOf('/')); }
 
     static final class App {
         final String name, component;
@@ -42,6 +47,9 @@ final class CarPanel implements Rfb.Panel {
     private List<App> apps = new ArrayList<>();
     private int page;
     private boolean showingApp, pressed, inApp;
+    /** The car says it is moving. Then only DRIVE_APPS may open, like Android Auto. */
+    private volatile boolean driving;
+    private String openPackage = "";
     private String notice = "";
     private int[] strip;
     private volatile int[] shown = new int[W * H];
@@ -91,6 +99,22 @@ final class CarPanel implements Rfb.Panel {
 
     static RectF bottom(int i) { return new RectF(12 + i * 156, 390, 12 + i * 156 + 148, 468); }
 
+    /** The head unit's driving status. Mode 3 means the car reports it is moving. */
+    @Override public synchronized void driveMode(int mode) {
+        boolean moving = mode == 3;
+        if (moving == driving) return;
+        driving = moving;
+        // Send an app that is no longer allowed back to the icons the moment the car starts moving.
+        if (driving && showingApp && !DRIVE_APPS.contains(openPackage)) {
+            notice = "Parked only";
+            home();
+        } else if (!showingApp) {
+            home();
+        }
+    }
+
+    private boolean allowed(String pkg) { return !driving || DRIVE_APPS.contains(pkg); }
+
     synchronized void home() {
         showingApp = false;
         Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
@@ -98,22 +122,26 @@ final class CarPanel implements Rfb.Panel {
         c.drawColor(DARK);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         text(c, p, "AygoBridge", 16, 40, 28, MINT, Paint.Align.LEFT);
-        String right = !notice.isEmpty() ? notice : ScreenProvider.helper == null ? "Apps open on the phone: helper not running"
+        String right = !notice.isEmpty() ? notice : driving ? "Driving: only Flitsmeister, Maps, Spotify"
+            : ScreenProvider.helper == null ? "Apps open on the phone: helper not running"
             : (page + 1) + " / " + pages();
-        text(c, p, right, W - 16, 38, 20, 0xffc7d7e7, Paint.Align.RIGHT);
+        text(c, p, right, W - 16, 38, 20, driving && notice.isEmpty() ? 0xffe3b775 : 0xffc7d7e7, Paint.Align.RIGHT);
         for (int i = 0; i < TILES && page * TILES + i < apps.size(); i++) {
             App app = apps.get(page * TILES + i);
+            boolean on = allowed(packageOf(app.component));
             RectF r = tile(i);
-            p.setColor(TILE);
+            p.setColor(on ? TILE : 0xff141d28);
             c.drawRoundRect(r, 20, 20, p);
             int mid = (int) r.centerX();
             app.icon.setBounds(mid - 42, (int) r.top + 16, mid + 42, (int) r.top + 100);
+            app.icon.setAlpha(on ? 255 : 70);
             app.icon.draw(c);
+            app.icon.setAlpha(255);
             p.setTextSize(22);
             String name = app.name;
             int fits = p.breakText(name, true, r.width() - 20, null);
             if (fits < name.length()) name = name.substring(0, Math.max(1, fits - 1)).trim() + "…";
-            text(c, p, name, mid, (int) r.bottom - 18, 22, Color.WHITE, Paint.Align.CENTER);
+            text(c, p, name, mid, (int) r.bottom - 18, 22, on ? Color.WHITE : 0xff5a6b7b, Paint.Align.CENTER);
         }
         String[] names = {"Previous", "Play / pause", "Next", "Page back", "More apps"};
         for (int i = 0; i < names.length; i++) {
@@ -220,10 +248,16 @@ final class CarPanel implements Rfb.Panel {
     }
 
     private void open(App app) {
+        String pkg = packageOf(app.component);
+        if (!allowed(pkg)) {
+            synchronized (this) { notice = app.name + " is parked only"; home(); }
+            return;
+        }
         if (ScreenProvider.helper == null) {
             onPhone.accept(app);
             return;
         }
+        openPackage = pkg;
         waiting(app.name);
         int[] wait = shown;
         showingApp = true;

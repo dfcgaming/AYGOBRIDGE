@@ -9,6 +9,8 @@ final class Rfb {
         void press(int x,int y);
         /** Every pointer event: 0 down, 1 up, 2 move, as in MotionEvent. */
         default void touch(int action,int x,int y){if(action==0)press(x,y);}
+        /** The head unit's driving status, 0-3; 3 means the car reports it is moving. */
+        default void driveMode(int mode){}
     }
     static void send(DataOutputStream out, int type, int... words)throws IOException {
         out.writeByte(128);out.writeByte(type);out.writeShort(words.length*4);
@@ -100,10 +102,11 @@ final class Rfb {
                     if(length!=4)throw new IOException("Malformed device status");
                     int mode=(in.readInt()>>>16)&3;
                     send(out,11,0x14000000|(mode<<16));
-                    // Keep the screen up in every driving mode, for the owner's own parked testing.
-                    // The head unit normally blocks uncertified content while the car reports it is moving.
-                    if(mode==3)log.accept("Restricted driving mode (screen kept up)");
-                    else if(mode<2)log.accept("Driving mode "+mode);
+                    // Keep the link open in every driving mode. The panel decides which apps the car
+                    // may open while moving (only the driving apps), instead of the whole screen going dark.
+                    panel.driveMode(mode);
+                    if(mode==3)log.accept("Car reports moving: driving apps only");
+                    else log.accept("Driving mode "+mode);
                     break;
                 }
                 in.readFully(new byte[length]);
