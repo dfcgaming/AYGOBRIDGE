@@ -41,7 +41,7 @@ final class ProtocolCheck {
                 check(in.readInt()==0x800b0004&&in.readInt()==0x14020000);
                 out.write(new byte[]{5,1,0,45,0,67,3,0,0,0,0,0,0,1,0,1});
                 check(in.readInt()==2);in.readFully(new byte[8]);
-                check(in.readInt()==-524&&in.readInt()==1);in.readFully(new byte[32]);
+                check(in.readInt()==-524&&in.readInt()==2);in.readFully(new byte[32]);
                 out.write(new byte[]{3,0,0,0,0,0,3,32,1,-32});
                 check(in.readInt()==2);in.readFully(new byte[44]);int distinct=0;
                 for(int pixel:picture){int rgb=Integer.reverseBytes(in.readInt());check((pixel&0xffffff)==rgb);if(rgb!=(picture[0]&0xffffff))distinct++;}

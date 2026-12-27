@@ -68,7 +68,10 @@ final class Rfb {
                 out.writeInt(context?2:1);
                 if(context){
                     out.writeInt(0);out.writeShort(800);out.writeShort(480);out.writeInt(-524);
-                    out.writeInt(1);out.writeInt(0);out.writeInt(0x00000000);
+                    // The MirrorLink context must carry the launched entry's application ID (2, the
+                    // AygoBridge content app), not 1 (the VNC "Display" advertisement). The head unit
+                    // waits on this (m_contextWaitApplicationID) and paints nothing until it matches.
+                    out.writeInt(2);out.writeInt(0);out.writeInt(0x00000000);
                     out.writeInt(0);out.writeInt(0);
                 }
                 out.writeShort(x);out.writeShort(y);out.writeShort(w);out.writeShort(h);out.writeInt(0);
