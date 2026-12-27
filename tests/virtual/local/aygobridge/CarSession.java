@@ -63,7 +63,22 @@ final class CarSession implements Closeable {
             int x = in.readUnsignedShort(), y = in.readUnsignedShort(), w = in.readUnsignedShort(), h = in.readUnsignedShort();
             int encoding = in.readInt();
             if (encoding == -524) { in.readNBytes(20); continue; }
-            need(encoding == 0 && x + w <= WIDTH && y + h <= HEIGHT, "raw picture inside the screen");
+            need(x + w <= WIDTH && y + h <= HEIGHT, "picture inside the screen");
+            if (encoding == -525 && bytes == 2) {
+                // Not in the list above, like the real Aygo, whose firmware decodes it all the same.
+                for (int row = y; row < y + h; row++) {
+                    int to = row * WIDTH + x, end = to + w;
+                    for (int runs = in.readUnsignedShort(); runs > 0; runs--) {
+                        int colour = in.readUnsignedByte() | in.readUnsignedByte() << 8, length = in.readUnsignedByte() + 1;
+                        need(to + length <= end, "run inside its row");
+                        while (length-- > 0) picture[to++] = colour;
+                    }
+                    need(to == end, "complete row");
+                }
+                seen += w * h;
+                continue;
+            }
+            need(encoding == 0, "raw picture");
             byte[] raw = in.readNBytes(w * h * bytes);
             need(raw.length == w * h * bytes, "complete picture");
             for (int i = 0, p = 0; i < w * h; i++, p += bytes)

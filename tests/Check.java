@@ -19,8 +19,63 @@ public class Check {
   }
   int[] picture=new int[800*480];for(int i=0;i<picture.length;i++)picture[i]=i+1;
   ProtocolCheck.run(picture);
+  picture();
   System.out.println("PASS: XML, two entries and icons, loopback SOAP, RFB, 384000 synthetic pixels and pointer test");
  }
+ /** A 16-bit head unit like the Aygo's: run-length encoding, and only the changes after the first picture. */
+ static void picture()throws Exception{
+  int[][] shown={new int[800*480]};
+  var noise=new java.util.Random(1);
+  for(int i=0;i<800*480;i++)shown[0][i]=i/800<240?0x102030:noise.nextInt(1<<24);
+  try(var server=new java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"));
+      var car=new java.net.Socket(server.getInetAddress(),server.getLocalPort());var phone=server.accept()){
+   car.setSoTimeout(5000);
+   Thread t=new Thread(()->{try{Rfb.session(phone.getInputStream(),phone.getOutputStream(),new Rfb.Panel(){
+     public int[] pixels(){synchronized(shown){return shown[0];}}
+     public void press(int x,int y){}
+    },m->{});}catch(java.io.IOException closed){}});
+   t.setDaemon(true);t.start();
+   var in=new java.io.DataInputStream(new java.io.BufferedInputStream(car.getInputStream()));
+   var out=new java.io.DataOutputStream(car.getOutputStream());
+   byte[] version=new byte[12];in.readFully(version);out.write(version);
+   in.readFully(new byte[2]);out.writeByte(1);in.readInt();out.writeByte(1);in.readFully(new byte[34]);
+   out.writeInt(0x02000004);for(int e:new int[]{0,-223,-524,-523})out.writeInt(e);
+   in.readFully(new byte[48]);
+   out.write(new byte[]{0,0,0,0,16,16,0,1,0,31,0,63,0,31,11,5,0,0,0,0});
+   int[] screen=new int[800*480];
+   ask(out,false);
+   ProtocolCheck.check(update(in,screen)==800*480);same(screen,shown[0]);
+   // Two small changes far apart, and one that is not visible in 16-bit colour.
+   int[] next=shown[0].clone();next[10*800+20]=0xff0000;next[470*800+790]^=0x808080;next[200*800+5]^=1;
+   ask(out,true);
+   Thread.sleep(100);ProtocolCheck.check(in.available()==0); // Nothing changed yet, so no answer yet.
+   synchronized(shown){shown[0]=next;}
+   ProtocolCheck.check(update(in,screen)==2);same(screen,next);
+   // A change on every row goes as one area, and a request made before the picture is read still counts.
+   int[] last=next.clone();for(int y=0;y<480;y++)for(int x=100;x<700;x++)last[y*800+x]=0x00ff00;
+   ask(out,true);synchronized(shown){shown[0]=last;}
+   ProtocolCheck.check(update(in,screen)==600*480);same(screen,last);
+  }
+ }
+ static void ask(java.io.DataOutputStream out,boolean incremental)throws Exception{out.write(new byte[]{3,(byte)(incremental?1:0),0,0,0,0,3,32,1,-32});}
+ static void same(int[] screen,int[] want)throws Exception{for(int i=0;i<want.length;i++)ProtocolCheck.check(screen[i]==(want[i]>>8&0xf800|want[i]>>5&0x7e0|want[i]>>3&31));}
+ /** Reads one update the way the 0810 firmware does. Returns the number of pixels in it. */
+ static int update(java.io.DataInputStream in,int[] screen)throws Exception{
+  ProtocolCheck.check(in.readUnsignedShort()==0);int seen=0;
+  for(int n=in.readUnsignedShort();n>0;n--){
+   int x=in.readUnsignedShort(),y=in.readUnsignedShort(),w=in.readUnsignedShort(),h=in.readUnsignedShort(),e=in.readInt();
+   if(e==-524){in.readFully(new byte[20]);continue;}
+   ProtocolCheck.check((e==0||e==-525)&&x+w<=800&&y+h<=480);seen+=w*h;
+   for(int r=y;r<y+h;r++){
+    int to=r*800+x,end=to+w;
+    if(e==0)while(to<end)screen[to++]=in.readUnsignedByte()|in.readUnsignedByte()<<8;
+    else for(int runs=in.readUnsignedShort();runs>0;runs--){
+     int c=in.readUnsignedByte()|in.readUnsignedByte()<<8;
+     for(int length=in.readUnsignedByte();length>=0;length--)screen[to++]=c;
+    }
+    ProtocolCheck.check(to==end);
+   }
+  }
+  return seen;
+ }
 }
-
-
