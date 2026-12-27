@@ -259,23 +259,29 @@ public final class AppScreen extends Binder {
         try (RandomAccessFile lockFile = new RandomAccessFile(NcmShare.DIR + "aygobridge-screen.lock", "rw");
              FileLock lock = lockFile.getChannel().tryLock()) {
             if (lock == null) throw new IOException("Already running");
-            Looper.prepareMainLooper();
-            Context context = systemContext();
-            int uid = Integer.parseInt(run("cmd", "package", "list", "packages", "-U", "local.aygobridge")
-                .replaceAll("(?s).*package:local\\.aygobridge uid:([0-9]+).*", "$1").trim());
-            AppScreen screen = new AppScreen(context, uid);
-            Thread worker = new Thread(() -> {
-                try {
-                    screen.serve();
-                } catch (Throwable e) {
-                    fail(e);
-                }
-            });
-            worker.start();
-            Looper.loop();
+            serveForever();
         } catch (Throwable e) {
             fail(e);
         }
+    }
+
+    /** Sets up the car screen and runs its looper until the process ends. Used by AppScreen's own
+     *  main and by Agent, which runs the car screen alongside the USB link in one process. */
+    static void serveForever() throws Exception {
+        Looper.prepareMainLooper();
+        Context context = systemContext();
+        int uid = Integer.parseInt(run("cmd", "package", "list", "packages", "-U", "local.aygobridge")
+            .replaceAll("(?s).*package:local\\.aygobridge uid:([0-9]+).*", "$1").trim());
+        AppScreen screen = new AppScreen(context, uid);
+        Thread worker = new Thread(() -> {
+            try {
+                screen.serve();
+            } catch (Throwable e) {
+                fail(e);
+            }
+        });
+        worker.start();
+        Looper.loop();
     }
 
     private static void fail(Throwable e) {
