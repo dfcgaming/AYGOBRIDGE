@@ -13,7 +13,13 @@ final class Rfb {
         /** The head unit's driving status, 0-3; 3 means the car reports it is moving. */
         default void driveMode(int mode){}
     }
-    static final int W=800,H=480;
+    /**
+     * The picture size. The Aygo shows our picture above its own buttons and first fits it, with a
+     * smooth scaling in software for every update, into 770x417 (screen format Normal) or 800x417
+     * (Wide). A picture of exactly that size is not scaled. Its other MirrorLink views are smaller
+     * and still scale. From AvMain 0810, UI_MRL_AppBasicCtrl::updateDisplayImage at 0x2a2ccc.
+     */
+    static final int W=770,H=417;
     static final int RAW=0,DESKTOP_SIZE=-223,MIRRORLINK=-523,CONTEXT=-524,RLE=-525;
 
     static void send(DataOutputStream out, int type, int... words)throws IOException {

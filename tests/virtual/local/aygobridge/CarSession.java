@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 
 /** The car's side of a MirrorLink VNC session (ETSI TS 103 544-2). */
 final class CarSession implements Closeable {
-    static final int WIDTH = 800, HEIGHT = 480;
+    static final int WIDTH = Rfb.W, HEIGHT = Rfb.H;
     final int[] picture = new int[WIDTH * HEIGHT];
     private final Socket socket = new Socket();
     private final DataInputStream in;
@@ -30,7 +30,7 @@ final class CarSession implements Closeable {
         out.writeByte(1);
         need(in.readInt() == 0, "security accepted");
         out.writeByte(1);
-        need(in.readUnsignedShort() == WIDTH && in.readUnsignedShort() == HEIGHT, "screen is 800x480");
+        need(in.readUnsignedShort() == WIDTH && in.readUnsignedShort() == HEIGHT, "screen size");
         in.readNBytes(16);
         in.readNBytes(in.readInt());
         // Encodings: raw, MirrorLink (-523), context information (-524).
@@ -55,7 +55,7 @@ final class CarSession implements Closeable {
 
     /** Fetches the whole screen. The values are RGB 888, or RGB 565 when bytes is 2. */
     void refresh() throws IOException {
-        out.write(new byte[]{3, 0, 0, 0, 0, 0, 3, 32, 1, (byte) 224});
+        out.write(new byte[]{3, 0, 0, 0, 0, 0, (byte) (WIDTH >> 8), (byte) WIDTH, (byte) (HEIGHT >> 8), (byte) HEIGHT});
         need(in.readUnsignedByte() == 0, "framebuffer update");
         in.readByte();
         int seen = 0;
