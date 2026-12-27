@@ -19,7 +19,7 @@
   <service android:name=".LinkService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
   <provider android:name=".ScreenProvider" android:authorities="local.aygobridge.screen" android:exported="true"/>
   <activity android:name=".UsbCheck" android:launchMode="singleTop" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" android:exported="false"/>
-  <activity android:name=".Dashboard" android:exported="true" android:launchMode="singleTask">
+  <activity android:name=".Dashboard" android:exported="true">
    <intent-filter>
     <action android:name="android.intent.action.MAIN"/>
     <category android:name="android.intent.category.LAUNCHER"/>
