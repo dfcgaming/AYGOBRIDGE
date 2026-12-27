@@ -19,6 +19,7 @@ import org.pcap4j.core.*;
 public final class LinkBridgeNcm {
     private static volatile Socket car;
     private static volatile PcapHandle pcap;
+    private static volatile byte[] vmMac; // learned from the unit VM's own frames, to not echo them back
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
@@ -72,6 +73,11 @@ public final class LinkBridgeNcm {
                 int length = in.readInt();
                 if (length < 0 || length > frame.length) throw new IOException("Bad frame length " + length);
                 in.readFully(frame, 0, length);
+                if (vmMac == null && length >= 12) {
+                    byte[] src = new byte[6];
+                    System.arraycopy(frame, 6, src, 0, 6); // Ethernet source = the unit VM's MAC
+                    vmMac = src;
+                }
                 byte[] packet = new byte[length];
                 System.arraycopy(frame, 0, packet, 0, length);
                 try {
@@ -83,6 +89,11 @@ public final class LinkBridgeNcm {
         } catch (IOException e) {
             System.out.println("Head unit disconnected");
         }
+    }
+
+    private static boolean srcMacEquals(byte[] frame, byte[] mac) {
+        for (int i = 0; i < 6; i++) if (frame[6 + i] != mac[i]) return false;
+        return true;
     }
 
     /** Frames captured from the phone's NCM adapter -> framed and sent to the unit VM. */
@@ -97,6 +108,10 @@ public final class LinkBridgeNcm {
             }
             Socket to = car;
             if (to == null || to.isClosed() || raw == null || raw.length == 0) continue;
+            // Don't echo the VM's own injected frames back to it (Npcap can hand them to us),
+            // which would look like an address conflict.
+            byte[] mac = vmMac;
+            if (mac != null && raw.length >= 12 && srcMacEquals(raw, mac)) continue;
             int length = raw.length;
             for (int i = 0; i < 4; i++) prefix[i] = (byte) (length >>> (24 - 8 * i));
             try {
