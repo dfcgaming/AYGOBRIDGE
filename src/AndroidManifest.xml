@@ -1,9 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aygobridge" android:versionCode="15" android:versionName="0.15">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.aygobridge" android:versionCode="17" android:versionName="0.17">
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
  <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
  <queries>
   <package android:name="com.google.android.apps.maps"/>
@@ -17,6 +19,12 @@
  <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="AygoBridge" android:allowBackup="false" android:resizeableActivity="true">
   <service android:name=".Cast" android:exported="false" android:foregroundServiceType="mediaProjection"/>
   <service android:name=".LinkService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+  <service android:name=".CarTouch" android:exported="false" android:label="AygoBridge touch from the car" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+   <intent-filter>
+    <action android:name="android.accessibilityservice.AccessibilityService"/>
+   </intent-filter>
+   <meta-data android:name="android.accessibilityservice" android:resource="@xml/touch"/>
+  </service>
   <provider android:name=".ScreenProvider" android:authorities="local.aygobridge.screen" android:exported="true"/>
   <activity android:name=".UsbCheck" android:launchMode="singleTop" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" android:exported="false"/>
   <activity android:name=".Dashboard" android:exported="true">

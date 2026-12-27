@@ -26,6 +26,19 @@ The Samsung identity (code at 0x546860) was proven on the firmware to need ALL o
 
 The icon does not have to be served for listing. Only app id 2 needs to list; id 1 stays the VNC-category Display entry. `Link.java` sends all five on id 2 and `Check.java` asserts the providerName, contentCategory and device manufacturer. The owner (d) chose the Samsung identity; the app name stays `AygoBridge`, which is independent and not affiliated with Samsung, and no signature is forged. Note 0.14's `<provider>` change had no effect on the car and is corrected here. Listing is proven on the firmware; end-to-end LaunchApplication delivery (tap -> the phone receiving LaunchApplication) is still being verified, so list-and-launch is not yet proven end to end.
 
+## Without adb, root or a computer
+
+The owner ruled out adb completely on 2026-12-27, also on the phone itself. So no Wireless debugging pairing, no Shizuku. Commit 4a26fb1 holds an untested version that did that. Don't bring it back.
+
+What a normal app may do on Android 17, read in AOSP android17-release:
+
+- Network: not itself. TETHER_PRIVILEGED and MANAGE_USB are signature|privileged, NETWORK_SETTINGS is signature. TetheringService also requires the last one for any request that names an interface, and since tethering became a public API it refuses apps with only WRITE_SETTINGS. A shell that the app starts has the app's own UID, so no more rights.
+- Android starts DHCP on its own for a phone in NCM mode, but only for names in config_tether_ncm_regexs. The S25 calls the interface usb0.
+- EthernetTracker tracks "(usb|eth)\d+" since Android 15, and does not leave out the phone's own USB side. The user's Ethernet tethering switch may therefore serve usb0. Samsung can change this. NOT TESTED yet on the S25.
+- NCM must already be the phone's USB mode. It was stored earlier with svc usb. No Settings switch for it is known.
+- Screen: Cast mirrors the phone's own screen through MediaProjection. CarTouch, an accessibility service, does the touches and turns the phone to landscape. Android asks for the sharing at each start and stops it when the phone locks.
+- Sound: Cast uses playback capture. An app can refuse it. Not known for Spotify.
+
 ## Sound
 
 Read from AvMain and libQtTerminalMode (firmware 0810):

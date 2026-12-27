@@ -10,7 +10,7 @@ import android.view.KeyEvent;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** The phone's own sound, recorded by the AppScreen helper. */
+/** The phone's own sound, recorded by the AppScreen helper, or else by Cast. */
 final class PhoneSound implements Sound.Source {
     private static final String TAG = "AygoBridge";
     private final AudioManager audio;
@@ -18,6 +18,7 @@ final class PhoneSound implements Sound.Source {
     PhoneSound(Context context) { audio = context.getSystemService(AudioManager.class); }
 
     @Override public InputStream open() throws IOException {
+        if (ScreenProvider.helper == null) return Cast.sound();
         InputStream sound = ScreenProvider.sound();
         Thread volume = new Thread(this::fullVolume, "Car volume");
         volume.setDaemon(true);

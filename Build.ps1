@@ -18,7 +18,8 @@ try {
  Run java -cp "$temp\tests;$temp\classes;$lib" local.aygobridge.Check
  Run jar cf "$temp\app.jar" -C "$temp\classes" .
  Run java -cp "$b\lib\d8.jar" com.android.tools.r8.D8 --min-api 30 --lib $lib --output "$temp\dex" "$temp\app.jar"
- Run "$b\aapt2.exe" link -I $lib --manifest src\AndroidManifest.xml -o "$temp\base.apk"
+ Run "$b\aapt2.exe" compile --dir res -o "$temp\res.zip"
+ Run "$b\aapt2.exe" link -I $lib --manifest src\AndroidManifest.xml -o "$temp\base.apk" "$temp\res.zip"
  Run jar uf "$temp\base.apk" -C "$temp\dex" classes.dex
  Run "$b\zipalign.exe" -f 4 "$temp\base.apk" "$temp\aligned.apk"
  if(!$SigningKey){$SigningKey='build\debug.p12';$StorePass='android';if(!(Test-Path $SigningKey)){Run keytool -genkeypair -keystore $SigningKey -storepass $StorePass -alias debug -keyalg RSA -validity 3650 -dname 'CN=Android Debug'|Out-Null}}

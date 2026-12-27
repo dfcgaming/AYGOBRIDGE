@@ -14,7 +14,7 @@ public class UsbCheck extends Activity {
     final Handler ui=new Handler(Looper.getMainLooper());
     volatile Link link;
     volatile boolean running,foreground;
-    TextView status,history;Button start,share;ImageView preview;
+    TextView status,history;Button start,share,network,touch;ImageView preview;
     String last="",events="",castEvent="";
     int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
     TextView line(LinearLayout l,String text,int size,int color){
@@ -37,6 +37,7 @@ public class UsbCheck extends Activity {
         super.onCreate(b);
         panel=new CarPanel(this,this::log,this::openOnPhone);
         ScreenProvider.changed=()->{panel.helperChanged();log(ScreenProvider.helper==null?"App screen helper stopped":"App screen helper connected");};
+        Cast.changed=CarTouch.frontChanged=()->panel.phoneChanged();
         ScrollView sc=new ScrollView(this);sc.setBackgroundColor(0xff09131f);
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);sc.addView(l);setContentView(sc);
         sc.setOnApplyWindowInsetsListener((v,w)->{
@@ -47,15 +48,20 @@ public class UsbCheck extends Activity {
         line(l,"Parked test only. Connect a data cable to the car and select MirrorLink. Use a trusted USB connection.",15,0xffc7d7e7);
         status=line(l,"Checking USB?",17,Color.WHITE);
         start=button(l,"Start USB link",v->{if(running)stopLink();else begin();});
-        share=button(l,"Share one app",v->{
-            if(Cast.sharing){stopService(new Intent(this,Cast.class));return;}
-            if(link==null||!link.live)return;
-            new AlertDialog.Builder(this).setTitle("Share with "+link.owner.getHostAddress()+"?")
-            .setMessage("Only continue if the car shows your dashboard. The USB stream is unencrypted. Choose one app in Android?s sharing dialog. Use the phone to operate that app.")
-            .setPositiveButton("Choose app",(d,w)->startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(),8))
-            .setNegativeButton("Cancel",null).show();
+        network=button(l,"Network: open Ethernet tethering",v->{
+            log("Turn on Ethernet tethering while the cable is in. The car may then use mobile data");
+            try{startActivity(new Intent("android.settings.TETHER_SETTINGS"));}
+            catch(RuntimeException e){startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));}
         });
-        share.setEnabled(false);
+        share=button(l,"Show this phone in the car",v->{
+            if(Cast.sharing){stopService(new Intent(this,Cast.class));return;}
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO,"android.permission.POST_NOTIFICATIONS"},9);
+        });
+        touch=button(l,"Touch from the car: turn on",v->{
+            new AlertDialog.Builder(this).setTitle("Touch from the car")
+            .setMessage("In the settings that open now, choose Installed apps, AygoBridge, and turn it on. AygoBridge then taps on this phone for you when you touch the car's screen. It sees which app is open, not what is in it.\n\nIf Android says the setting is restricted: open Settings, Apps, AygoBridge, tap the three dots and choose Allow restricted settings. Then try again.")
+            .setPositiveButton("Open settings",(d,w)->startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))).setNegativeButton("Cancel",null).show();
+        });
         // Above the log, which grows and would push it off the page.
         line(l,"Car screen (tap it to try)",19,Color.WHITE);
         preview=new ImageView(this);preview.setAdjustViewBounds(true);
@@ -67,7 +73,7 @@ public class UsbCheck extends Activity {
             if(action<=MotionEvent.ACTION_MOVE)panel.touch(action,(int)(e.getX()*Rfb.W/v.getWidth()),(int)(e.getY()*Rfb.H/v.getHeight()));
             return true;
         });
-        line(l,"Apps you tap in the car open on a separate screen when the helper runs, and on the phone when it does not. With the helper, the phone's sound plays in the car and not on the phone.",15,0xffb3c5d5);
+        line(l,"Apps you tap in the car open on this phone, and the car shows its screen. Keep the phone unlocked: Android stops the sharing when it locks, and asks you again at each new start.",15,0xffb3c5d5);
         history=line(l,"Session log",14,0xff99ddd5);
         history.setTextIsSelectable(true);
         button(l,"Copy status",v->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("AygoBridge",status.getText()+"\n"+events)));
@@ -95,7 +101,8 @@ public class UsbCheck extends Activity {
         String ncm=u==null||!u.hasExtra("ncm")?"not reported":u.getBooleanExtra("ncm",false)?"active":"inactive";
         Link l=link;
         status.setText(cable+"\nNCM flag: "+ncm+"\n"+(l==null?(running?"Waiting for USB networking":"Link stopped"):l.ip.getHostAddress()+"  ?  "+(l.live?"Display connected":"Listening")));
-        share.setEnabled(l!=null&&l.live);share.setText(Cast.sharing?"Stop sharing":"Share one app");
+        share.setText(Cast.sharing?"Stop showing this phone":"Show this phone in the car");
+        touch.setText(CarTouch.running!=null?"Touch from the car is on":"Touch from the car: turn on");
         if(!castEvent.equals(Cast.event)){castEvent=Cast.event;log(castEvent);}
         ui.postDelayed(this,1200);
     }};
@@ -112,22 +119,22 @@ public class UsbCheck extends Activity {
                 while(running&&!Thread.currentThread().isInterrupted()){
                     if(current!=null){
                         NetworkInterface n=NetworkInterface.getByInetAddress(current.ip);
-                        if(n==null||!n.isUp()||!Discovery.usb(n.getName())){log("USB network lost, reconnecting");current.close();current=null;link=null;Cast.active=null;stopService(new Intent(this,Cast.class));Thread.sleep(750);continue;}
+                        if(n==null||!n.isUp()||!Discovery.usb(n.getName())){log("USB network lost, reconnecting");current.close();current=null;link=null;Thread.sleep(750);continue;}
                         if(current.live)until=SystemClock.elapsedRealtime()+320000;
                     }else{
                         String msg="Waiting for Android to provide a USB network. Charging and file transfer alone cannot carry MirrorLink.";
                         outer:for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces())){
                             if(!Discovery.usb(n.getName()))continue;
-                            msg=n.getName()+" found, waiting for IPv4. Start the NCM helper (see README).";
+                            msg=n.getName()+" found without an address. Turn on Ethernet tethering (button above).";
                             if(!n.isUp())continue;
                             for(InterfaceAddress a:n.getInterfaceAddresses()){
                                 InetAddress ip=a.getAddress();
                                 if(!(ip instanceof Inet4Address)||!(ip.isSiteLocalAddress()||ip.isLinkLocalAddress())||a.getNetworkPrefixLength()<16)continue;
                                 current=new Link(ip,a.getNetworkPrefixLength(),this::log,panel);current.speaker=new PhoneSound(this);
-                                current.onEnd=()->{stopService(new Intent(this,Cast.class));log("Display disconnected");};
+                                current.onEnd=()->log("Display disconnected");
                                 current.start(n,true);
                                 if(!running||Thread.currentThread().isInterrupted())return;
-                                link=current;Cast.active=current;
+                                link=current;
                                 msg="Discovery started on "+n.getName()+(Discovery.carRange(ip)?"":". Cars expect 192.168.2-127.x, not "+ip.getHostAddress());break outer;
                             }
                         }
@@ -140,24 +147,30 @@ public class UsbCheck extends Activity {
             finally{
                 if(current!=null)current.close();
                 Thread self=Thread.currentThread();
-                ui.post(()->{if(worker==self){running=false;worker=null;link=null;Cast.active=null;stopService(new Intent(this,LinkService.class));getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setText("Start USB link");}});
+                ui.post(()->{if(worker==self){running=false;worker=null;link=null;stopService(new Intent(this,LinkService.class));getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setText("Start USB link");}});
             }
         });worker.start();
     }
     void stopLink(){
         running=false;if(worker!=null)worker.interrupt();worker=null;
         if(link!=null){link.close();link=null;}
-        Cast.active=null;stopService(new Intent(this,Cast.class));stopService(new Intent(this,LinkService.class));
+        stopService(new Intent(this,Cast.class));stopService(new Intent(this,LinkService.class));
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         start.setText("Start USB link");
     }
+    public void onRequestPermissionsResult(int request,String[] names,int[] results){
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED)log("Without the microphone permission the car gets a picture but no sound");
+        MediaProjectionManager share=getSystemService(MediaProjectionManager.class);
+        // The whole screen: a single app would leave the car without the next one you open.
+        startActivityForResult(Build.VERSION.SDK_INT<34?share.createScreenCaptureIntent():share.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()),8);
+    }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==8&&result==RESULT_OK&&data!=null&&link!=null&&link.live)
+        if(request==8&&result==RESULT_OK&&data!=null)
             startForegroundService(new Intent(this,Cast.class).putExtra("grant",data));
     }
     protected void onResume(){super.onResume();foreground=true;panel.reload();}
     protected void onPause(){foreground=false;super.onPause();}
-    protected void onDestroy(){ScreenProvider.changed=()->{};panel.close();ui.removeCallbacksAndMessages(null);stopLink();super.onDestroy();}
+    protected void onDestroy(){ScreenProvider.changed=Cast.changed=CarTouch.frontChanged=()->{};panel.close();ui.removeCallbacksAndMessages(null);stopLink();super.onDestroy();}
 }
 

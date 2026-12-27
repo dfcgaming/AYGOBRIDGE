@@ -14,7 +14,8 @@ import java.util.function.Consumer;
 
 /**
  * What the car shows and what its touches do: a page of app icons, or the app that was opened with
- * a strip of buttons beside it. The apps run on the AppScreen display, not on the phone's own screen.
+ * a strip of buttons beside it. That app runs on the phone's own screen, which Cast shows and
+ * CarTouch touches. With the AppScreen helper it runs on a separate screen instead.
  */
 final class CarPanel implements Rfb.Panel {
     static final int W = Rfb.W, H = Rfb.H, STRIP = 80, DENSITY = 160;
@@ -47,6 +48,8 @@ final class CarPanel implements Rfb.Panel {
     private List<App> apps = new ArrayList<>();
     private int page;
     private boolean showingApp, pressed, inApp;
+    /** The opened app is on the phone's own screen. */
+    private boolean mirroring;
     /** The car says it is moving. Then only DRIVE_APPS may open, like Android Auto. */
     private volatile boolean driving;
     private String openPackage = "";
@@ -67,9 +70,48 @@ final class CarPanel implements Rfb.Panel {
         reload();
     }
 
-    @Override public int[] pixels() {
-        int[] shared = Cast.frame;
-        return Cast.sharing && shared != null ? shared : shown;
+    @Override public int[] pixels() { return shown; }
+
+    /** The phone's picture, its front app, or one of the permissions behind them changed. */
+    synchronized void phoneChanged() {
+        if (!mirroring) {
+            if (!showingApp) refreshStatus();
+            return;
+        }
+        if (!Cast.sharing) {
+            notice = "Phone screen not shared";
+            home();
+        } else if (!mirrorAllowed(CarTouch.front)) {
+            notice = "Parked only";
+            home();
+        } else {
+            int[] picture = Cast.frame;
+            if (picture == null || strip == null) return;
+            int width = W - STRIP;
+            int[] next = new int[W * H];
+            for (int y = 0; y < H; y++) {
+                System.arraycopy(strip, y * STRIP, next, y * W, STRIP);
+                System.arraycopy(picture, y * width, next, y * W + STRIP, width);
+            }
+            shown = next;
+        }
+    }
+
+    /** While the car moves, the front app must be known, and be a driving app. */
+    private boolean mirrorAllowed(String front) { return !driving || CarTouch.running != null && DRIVE_APPS.contains(front); }
+
+    private String status = "";
+    private void refreshStatus() { if (!status.equals(phoneStatus())) home(); }
+    private static String phoneStatus() {
+        return ScreenProvider.helper != null ? "" : !Cast.sharing ? "Share the phone's screen first"
+            : CarTouch.running == null ? "View only: touch is off" : "";
+    }
+
+    /** A touch on the car's picture, as a place on the phone. Android centres the phone's screen in it. */
+    static float[] onPhone(int x, int y, int phoneW, int phoneH) {
+        float scale = Math.min((W - STRIP) / (float) phoneW, H / (float) phoneH);
+        return new float[]{Math.max(0, Math.min(phoneW - 1, (x - (W - STRIP - phoneW * scale) / 2) / scale)),
+            Math.max(0, Math.min(phoneH - 1, (y - (H - phoneH * scale) / 2) / scale))};
     }
 
     /** Reads the installed apps again. The three driving apps come first when they are installed. */
@@ -105,7 +147,7 @@ final class CarPanel implements Rfb.Panel {
         if (moving == driving) return;
         driving = moving;
         // Send an app that is no longer allowed back to the icons the moment the car starts moving.
-        if (driving && showingApp && !DRIVE_APPS.contains(openPackage)) {
+        if (driving && showingApp && (mirroring ? !mirrorAllowed(CarTouch.front) : !DRIVE_APPS.contains(openPackage))) {
             notice = "Parked only";
             home();
         } else if (!showingApp) {
@@ -117,13 +159,19 @@ final class CarPanel implements Rfb.Panel {
 
     synchronized void home() {
         showingApp = false;
+        if (mirroring) {
+            mirroring = false;
+            CarTouch service = CarTouch.running;
+            if (service != null) service.landscape(false);
+        }
+        status = phoneStatus();
         Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         c.drawColor(DARK);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         text(c, p, "AygoBridge", 16, 40, 28, MINT, Paint.Align.LEFT);
         String right = !notice.isEmpty() ? notice : driving ? "Driving: only Flitsmeister, Maps, Spotify"
-            : ScreenProvider.helper == null ? "Apps open on the phone: helper not running"
+            : !status.isEmpty() ? status
             : (page + 1) + " / " + pages();
         text(c, p, right, W - 16, 38, 20, driving && notice.isEmpty() ? 0xffe3b775 : 0xffc7d7e7, Paint.Align.RIGHT);
         for (int i = 0; i < TILES && page * TILES + i < apps.size(); i++) {
@@ -189,7 +237,6 @@ final class CarPanel implements Rfb.Panel {
 
     /** Pointer events from the car, in car screen pixels. */
     @Override public void touch(int action, int x, int y) {
-        if (Cast.sharing) return;
         synchronized (this) {
             if (action == MotionEvent.ACTION_DOWN) {
                 pressed = true;
@@ -199,7 +246,14 @@ final class CarPanel implements Rfb.Panel {
             if (inApp) {
                 // A finger that slides onto the strip stays with the app it started in.
                 int ax = Math.max(0, Math.min(W - STRIP - 1, x - STRIP)), ay = Math.max(0, Math.min(H - 1, y));
-                commands.execute(() -> ScreenProvider.touch(action, ax, ay));
+                if (!mirroring) commands.execute(() -> ScreenProvider.touch(action, ax, ay));
+                else {
+                    CarTouch service = CarTouch.running;
+                    if (service == null) return;
+                    Point size = service.size();
+                    float[] at = onPhone(ax, ay, size.x, size.y);
+                    service.touch(action, at[0], at[1]);
+                }
                 return;
             }
             if (action != MotionEvent.ACTION_DOWN) return;
@@ -233,6 +287,11 @@ final class CarPanel implements Rfb.Panel {
     }
 
     private void back() {
+        if (mirroring) {
+            CarTouch service = CarTouch.running;
+            if (service != null) service.back();
+            return;
+        }
         commands.execute(() -> ScreenProvider.key(KeyEvent.KEYCODE_BACK));
         checkEmpty(700);
     }
@@ -265,7 +324,7 @@ final class CarPanel implements Rfb.Panel {
             return;
         }
         if (ScreenProvider.helper == null) {
-            onPhone.accept(app);
+            openMirrored(app, pkg);
             return;
         }
         openPackage = pkg;
@@ -289,6 +348,33 @@ final class CarPanel implements Rfb.Panel {
                 home();
             }
         });
+    }
+
+    private void openMirrored(App app, String pkg) {
+        CarTouch service = CarTouch.running;
+        if (!Cast.sharing || driving && service == null) {
+            notice = Cast.sharing ? "Turn on touch on the phone first" : "";
+            home();
+            if (!Cast.sharing) onPhone.accept(app);
+            return;
+        }
+        waiting(app.name);
+        showingApp = mirroring = true;
+        openPackage = pkg;
+        CarTouch.front = pkg; // Until Android reports it, the app before it would count.
+        if (service == null) {
+            onPhone.accept(app);
+            return;
+        }
+        service.landscape(true);
+        try {
+            CarTouch.open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(ComponentName.unflattenFromString(app.component)));
+            log.accept("Opened " + app.name + " on the phone, shown in the car");
+        } catch (RuntimeException e) {
+            log.accept("Cannot open " + app.name + ": " + e);
+            notice = "Cannot open " + app.name;
+            home();
+        }
     }
 
     /** Opens the second display once for each helper. */
@@ -335,10 +421,11 @@ final class CarPanel implements Rfb.Panel {
 
     /** The helper came or went. */
     synchronized void helperChanged() {
-        if (ScreenProvider.helper == null || !showingApp) home();
+        if (ScreenProvider.helper == null ? !mirroring : mirroring || !showingApp) home();
     }
 
-    void close() {
+    synchronized void close() {
+        if (mirroring) home();
         commands.execute(ScreenProvider::close);
         commands.shutdown();
         frames.quitSafely();
