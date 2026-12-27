@@ -47,8 +47,6 @@ public final class NcmShare {
 
     private final Phone phone;
     private final boolean allowInternet;
-    /** Leave USB on NCM at the end, for a phone that has NCM as its own default. */
-    boolean keepUsb;
     private Object manager, request;
     private int type;
 
@@ -127,12 +125,9 @@ public final class NcmShare {
             }
         } finally {
             if (request != null) try { stopTethering(); } catch (Exception e) { phone.log("Stop failed: " + e); }
-            if (keepUsb) phone.log("Stopped");
-            else {
-                String back = restoreTo(before);
-                phone.run("svc", "usb", "setFunctions", back);
-                phone.log("Stopped, USB set back to " + back);
-            }
+            String back = restoreTo(before);
+            phone.run("svc", "usb", "setFunctions", back);
+            phone.log("Stopped, USB set back to " + back);
         }
     }
 

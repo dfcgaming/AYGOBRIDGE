@@ -47,13 +47,6 @@ public class UsbCheck extends Activity {
         line(l,"Parked test only. Connect a data cable to the car and select MirrorLink. Use a trusted USB connection.",15,0xffc7d7e7);
         status=line(l,"Checking USB?",17,Color.WHITE);
         start=button(l,"Start USB link",v->{if(running)stopLink();else begin();});
-        button(l,"Set up without a computer",v->{
-            if(Build.VERSION.SDK_INT<31){log("This needs Android 12 or newer");return;}
-            // The code is typed into a notification.
-            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
-                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},9);
-            else pairing();
-        });
         share=button(l,"Share one app",v->{
             if(Cast.sharing){stopService(new Intent(this,Cast.class));return;}
             if(link==null||!link.live)return;
@@ -81,16 +74,6 @@ public class UsbCheck extends Activity {
         button(l,"Back to launcher",v->finish());
         Bitmap badge=Bitmap.createBitmap(128,128,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(badge);cv.drawColor(0xff183c32);Paint pen=new Paint(1);pen.setTextSize(48);pen.setColor(0xff75e3cc);cv.drawText("A",43,87,pen);java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();badge.compress(Bitmap.CompressFormat.PNG,100,data);Link.icon=data.toByteArray();ui.post(tick);ui.post(refresh);begin();
     }
-    void pairing(){
-        new AlertDialog.Builder(this).setTitle("Set up without a computer")
-        .setMessage("You do this once.\n\n1. In the settings that open now, turn on Wireless debugging. Tick \"Always allow on this network\".\n2. Tap the words Wireless debugging, then \"Pair device with pairing code\".\n3. Leave that window open, pull down the notifications and type the code at AygoBridge.\n\nThis lets AygoBridge control this phone the way a computer with USB debugging can.")
-        .setPositiveButton("Open settings",(d,w)->PairService.begin(this)).setNegativeButton("Cancel",null).show();
-    }
-    public void onRequestPermissionsResult(int request,String[] names,int[] results){
-        if(request!=9)return;
-        if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)pairing();
-        else log("Allow notifications for AygoBridge, the pairing code is typed there");
-    }
     void log(String s){ui.post(()->{
         if(isDestroyed()||s.equals(last))return;
         android.util.Log.i("AygoCheck",s);
@@ -117,7 +100,7 @@ public class UsbCheck extends Activity {
         ui.postDelayed(this,1200);
     }};
     static int[] opaque(int[] rgb){int[] c=rgb.clone();for(int i=0;i<c.length;i++)c[i]|=0xff000000;return c;}
-    Thread worker,keeper;
+    Thread worker;
     void startIfNeeded(){if(!running)begin();}
     void begin(){
         running=true;start.setText("Stop USB link");getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -135,7 +118,7 @@ public class UsbCheck extends Activity {
                         String msg="Waiting for Android to provide a USB network. Charging and file transfer alone cannot carry MirrorLink.";
                         outer:for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces())){
                             if(!Discovery.usb(n.getName()))continue;
-                            msg=n.getName()+" found, waiting for IPv4. The helper sets it.";
+                            msg=n.getName()+" found, waiting for IPv4. Start the NCM helper (see README).";
                             if(!n.isUp())continue;
                             for(InterfaceAddress a:n.getInterfaceAddresses()){
                                 InetAddress ip=a.getAddress();
@@ -157,16 +140,12 @@ public class UsbCheck extends Activity {
             finally{
                 if(current!=null)current.close();
                 Thread self=Thread.currentThread();
-                ui.post(()->{if(worker==self){running=false;worker=null;if(keeper!=null){keeper.interrupt();keeper=null;}link=null;Cast.active=null;stopService(new Intent(this,LinkService.class));getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setText("Start USB link");}});
+                ui.post(()->{if(worker==self){running=false;worker=null;link=null;Cast.active=null;stopService(new Intent(this,LinkService.class));getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setText("Start USB link");}});
             }
         });worker.start();
-        // One at a time: the link can stop by itself and be started again.
-        if(keeper!=null)keeper.interrupt();
-        if(Build.VERSION.SDK_INT>=31){keeper=new Thread(()->SelfStart.keep(getApplicationContext(),this::log),"Helper keeper");keeper.start();}
     }
     void stopLink(){
         running=false;if(worker!=null)worker.interrupt();worker=null;
-        if(keeper!=null){keeper.interrupt();keeper=null;}
         if(link!=null){link.close();link=null;}
         Cast.active=null;stopService(new Intent(this,Cast.class));stopService(new Intent(this,LinkService.class));
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

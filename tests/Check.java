@@ -20,7 +20,6 @@ public class Check {
    String wire=new String(ProtocolCheck.soap(action),java.nio.charset.StandardCharsets.UTF_8);String soap=wire.substring(wire.indexOf("<?xml"));var doc=factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(soap.getBytes("UTF-8")));ProtocolCheck.check(doc.getElementsByTagName(action.equals("GetApplicationList")?"AppListing":"AppStatus").getLength()==1);if(action.equals("GetApplicationList")){ProtocolCheck.check(doc.getElementsByTagName("appList").getLength()==1);for(String name:new String[]{"app","icon","appID","allowedProfileIDs"})ProtocolCheck.check(doc.getElementsByTagName(name).getLength()==2);}else ProtocolCheck.check(doc.getElementsByTagName("appStatusList").getLength()==1);
   }
   SoundCheck.run();
-  AdbCheck.run();
   int[] picture=new int[Rfb.W*Rfb.H];for(int i=0;i<picture.length;i++)picture[i]=i+1;
   ProtocolCheck.run(picture);
   picture();
