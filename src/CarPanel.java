@@ -234,13 +234,24 @@ final class CarPanel implements Rfb.Panel {
 
     private void back() {
         commands.execute(() -> ScreenProvider.key(KeyEvent.KEYCODE_BACK));
-        // Back on an app's first page closes it and leaves an empty screen.
-        int[] strip = this.strip;
-        handler.postDelayed(() -> {
-            if (!ScreenProvider.empty()) return;
-            synchronized (this) { if (showingApp && strip == this.strip) home(); }
-        }, 700);
+        checkEmpty(700);
     }
+
+    /** Goes back to the icons when no app is left on the screen, after Back on its first page or a crash. */
+    private void checkEmpty(int delay) {
+        handler.removeCallbacks(emptyCheck);
+        handler.postDelayed(emptyCheck, delay);
+    }
+
+    private final Runnable emptyCheck = () -> {
+        int[] strip;
+        synchronized (this) {
+            if (!showingApp) return;
+            strip = this.strip;
+        }
+        if (!ScreenProvider.empty()) return;
+        synchronized (this) { if (showingApp && strip == this.strip) home(); }
+    };
 
     private void media(int code) {
         AudioManager audio = context.getSystemService(AudioManager.class);
@@ -315,6 +326,8 @@ final class CarPanel implements Rfb.Panel {
                 latest = next;
                 if (showingApp) shown = next;
             }
+            // A screen that has gone still may have lost its app.
+            checkEmpty(1500);
         } catch (IllegalStateException closed) {
             // The reader was replaced while this frame was on its way.
         }
