@@ -73,6 +73,8 @@ public class Dashboard extends Activity {
     }
     public void onCreate(Bundle state){
         super.onCreate(state);
+        // Already open: go back to it, because closing the USB page would drop the car link.
+        if(!isTaskRoot()&&getDisplay().getDisplayId()==0){finish();return;}
         LinearLayout base=box(1);base.setBackgroundColor(0xff09131f);
         setContentView(base);
         base.setOnApplyWindowInsetsListener((v,w)->{

@@ -10,12 +10,11 @@ import android.widget.*;
 import java.util.*;
 import java.net.*;
 
-public class UsbCheck extends Activity implements Rfb.Panel {
+public class UsbCheck extends Activity {
     final Handler ui=new Handler(Looper.getMainLooper());
     volatile Link link;
     volatile boolean running,foreground;
-    volatile int[] home;
-    TextView status,history;Button start,share;
+    TextView status,history;Button start,share;ImageView preview;
     String last="",events="",castEvent="";
     int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
     TextView line(LinearLayout l,String text,int size,int color){
@@ -27,80 +26,17 @@ public class UsbCheck extends Activity implements Rfb.Panel {
         b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff21455b));
         l.addView(b,-1,dp(55));return b;
     }
-    Bitmap draw(){
-        Bitmap bmp=Bitmap.createBitmap(800,480,Bitmap.Config.ARGB_8888);
-        Canvas c=new Canvas(bmp);c.drawColor(0xff09131f);
-        Paint p=new Paint(1);p.setTextSize(28);p.setColor(0xff75e3cc);
-        c.drawText("AygoBridge",24,47,p);
-        p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(20);c.drawText("USB   /   Parked test",776,44,p);
-        String[] names={"Google Maps","Flitsmeister","Spotify","Previous","Play / pause","Next"};
-        int[] colors={0xff203d42,0xff1d385c,0xff183c32,0xff1a2a3b,0xff75e3cc,0xff1a2a3b};
-        String[] pkgs={"com.google.android.apps.maps","nl.flitsmeister","com.spotify.music"};
-        p.setTextAlign(Paint.Align.CENTER);
-        for(int i=0;i<6;i++){
-            int x=20+(i%3)*256,mid=x+124;
-            p.setColor(colors[i]);c.drawRoundRect(x,i<3?74:348,x+248,i<3?334:456,22,22,p);
-            if(i<3)try{
-                android.graphics.drawable.Drawable icon=getPackageManager().getApplicationIcon(pkgs[i]);
-                icon.setBounds(mid-52,121,mid+52,225);icon.draw(c);
-            }catch(Exception ignored){}
-            p.setColor(i==4?0xff082129:Color.WHITE);p.setTextSize(i<3?26:23);
-            c.drawText(names[i],mid,i<3?283:409,p);
-        }
-        home=new int[800*480];bmp.getPixels(home,0,800,0,0,800,480);return bmp;
-    }
-    android.hardware.display.VirtualDisplay vd;
-    android.media.ImageReader reader;
-    Presentation presentation;
-    void openDisplay(){
-      try{
-        reader=android.media.ImageReader.newInstance(800,480,PixelFormat.RGBA_8888,3);
-        reader.setOnImageAvailableListener(r->{
-          try(android.media.Image image=r.acquireLatestImage()){
-            if(image==null)return;
-            android.media.Image.Plane plane=image.getPlanes()[0];
-            java.nio.ByteBuffer buf=plane.getBuffer();
-            int[] frame=new int[800*480];
-            for(int y=0;y<480;y++)for(int x=0;x<800;x++){
-              int p=y*plane.getRowStride()+x*plane.getPixelStride();
-              frame[y*800+x]=((buf.get(p)&255)<<16)|((buf.get(p+1)&255)<<8)|(buf.get(p+2)&255);
-            }
-            home=frame;
-            if(!first){first=true;log("Virtual frame ready 800x480");new Thread(()->{try{ProtocolCheck.run(frame);log("Local video test passed");try(java.io.FileOutputStream file=new java.io.FileOutputStream(new java.io.File(getExternalFilesDir(null),"dashboard.png"))){int[] colors=frame.clone();for(int i=0;i<colors.length;i++)colors[i]|=0xff000000;Bitmap.createBitmap(colors,800,480,Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG,100,file);}}catch(Exception ex){log("Local video error "+ex);}}).start();}
-          }catch(Exception e){log("Frame error "+e);}
-        },ui);
-        vd=getSystemService(android.hardware.display.DisplayManager.class).createVirtualDisplay("AygoBridge USB",800,480,160,reader.getSurface(),android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION|android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY);
-        presentation=new Presentation(this,vd.getDisplay());
-        ImageView surface=new ImageView(presentation.getContext());surface.setScaleType(ImageView.ScaleType.FIT_XY);
-        surface.setImageBitmap(draw());
-        presentation.setContentView(surface);
-        presentation.getWindow().setDecorFitsSystemWindows(false);
-        presentation.show();
-        log("Virtual display "+vd.getDisplay().getDisplayId());
-      }catch(Exception e){log("Using dashboard bitmap: "+e);}
-    }
-    boolean first;
-    public int[] pixels(){int[] f=Cast.frame;return Cast.sharing&&f!=null?f:home;}
-    public void press(int x,int y){
-        if(!foreground||Cast.sharing||x<20||x>=780||(x-20)%256>=248)return;
-        int col=(x-20)/256;
-        ui.post(()->{
-            if(!foreground||Cast.sharing)return;
-            if(y>=74&&y<334){
-                String pkg=new String[]{"com.google.android.apps.maps","nl.flitsmeister","com.spotify.music"}[col];
-                try{
-                    Intent i=getPackageManager().getLaunchIntentForPackage(pkg);
-                    if(i==null)throw new ActivityNotFoundException();
-                    startActivity(i);
-                }catch(RuntimeException e){log("Cannot open "+pkg);}
-            }else if(y>=348&&y<456){
-                int code=new int[]{88,85,87}[col];
-                for(int action:new int[]{0,1})getSystemService(AudioManager.class).dispatchMediaKeyEvent(new KeyEvent(action,code));
-            }
-        });
-    }
+    CarPanel panel;
+    /** Without the helper, an app can only open on the phone itself. */
+    void openOnPhone(CarPanel.App app){ui.post(()->{
+        if(!foreground){log("Open AygoBridge on the phone, or start the helper");return;}
+        try{startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(ComponentName.unflattenFromString(app.component)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+        catch(RuntimeException e){log("Cannot open "+app.name);}
+    });}
     public void onCreate(Bundle b){
         super.onCreate(b);
+        panel=new CarPanel(this,this::log,this::openOnPhone);
+        ScreenProvider.changed=()->{panel.helperChanged();log(ScreenProvider.helper==null?"App screen helper stopped":"App screen helper connected");};
         ScrollView sc=new ScrollView(this);sc.setBackgroundColor(0xff09131f);
         LinearLayout l=new LinearLayout(this);l.setOrientation(1);sc.addView(l);setContentView(sc);
         sc.setOnApplyWindowInsetsListener((v,w)->{
@@ -120,15 +56,23 @@ public class UsbCheck extends Activity implements Rfb.Panel {
             .setNegativeButton("Cancel",null).show();
         });
         share.setEnabled(false);
+        // Above the log, which grows and would push it off the page.
+        line(l,"Car screen (tap it to try)",19,Color.WHITE);
+        preview=new ImageView(this);preview.setAdjustViewBounds(true);
+        l.addView(preview,-1,-2);
+        // The preview is live, so the car screen can be tried without a car.
+        preview.setOnTouchListener((v,e)->{
+            v.getParent().requestDisallowInterceptTouchEvent(true);
+            int action=e.getActionMasked()==MotionEvent.ACTION_CANCEL?MotionEvent.ACTION_UP:e.getActionMasked();
+            if(action<=MotionEvent.ACTION_MOVE)panel.touch(action,(int)(e.getX()*Rfb.W/v.getWidth()),(int)(e.getY()*Rfb.H/v.getHeight()));
+            return true;
+        });
+        line(l,"Apps you tap in the car open on a separate screen when the helper runs, and on the phone when it does not. With the helper, the phone's sound plays in the car and not on the phone.",15,0xffb3c5d5);
         history=line(l,"Session log",14,0xff99ddd5);
         history.setTextIsSelectable(true);
         button(l,"Copy status",v->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("AygoBridge",status.getText()+"\n"+events)));
-        line(l,"Dashboard preview",19,Color.WHITE);
-        ImageView preview=new ImageView(this);preview.setImageBitmap(draw());preview.setAdjustViewBounds(true);
-        l.addView(preview,-1,-2);
-        line(l,"Dashboard buttons open apps on the phone while this page is visible. Sharing is view-only. Audio stays on the phone or Bluetooth.",15,0xffb3c5d5);
         button(l,"Back to launcher",v->finish());
-        Bitmap badge=Bitmap.createBitmap(128,128,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(badge);cv.drawColor(0xff183c32);Paint pen=new Paint(1);pen.setTextSize(48);pen.setColor(0xff75e3cc);cv.drawText("A",43,87,pen);java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();badge.compress(Bitmap.CompressFormat.PNG,100,data);Link.icon=data.toByteArray();ui.post(tick);openDisplay();begin();
+        Bitmap badge=Bitmap.createBitmap(128,128,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(badge);cv.drawColor(0xff183c32);Paint pen=new Paint(1);pen.setTextSize(48);pen.setColor(0xff75e3cc);cv.drawText("A",43,87,pen);java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();badge.compress(Bitmap.CompressFormat.PNG,100,data);Link.icon=data.toByteArray();ui.post(tick);ui.post(refresh);begin();
     }
     void log(String s){ui.post(()->{
         if(isDestroyed()||s.equals(last))return;
@@ -137,6 +81,13 @@ public class UsbCheck extends Activity implements Rfb.Panel {
         if(events.length()>1250)events=events.substring(0,1250);
         history.setText(events);
     });}
+    int[] previewed;
+    final Runnable refresh=new Runnable(){public void run(){
+        if(isDestroyed())return;
+        int[] now=panel.pixels();
+        if(foreground&&now!=previewed)preview.setImageBitmap(Bitmap.createBitmap(opaque(previewed=now),Rfb.W,Rfb.H,Bitmap.Config.ARGB_8888));
+        ui.postDelayed(this,100);
+    }};
     final Runnable tick=new Runnable(){public void run(){
         if(isDestroyed())return;
         Intent u=registerReceiver(null,new IntentFilter("android.hardware.usb.action.USB_STATE"));
@@ -148,10 +99,12 @@ public class UsbCheck extends Activity implements Rfb.Panel {
         if(!castEvent.equals(Cast.event)){castEvent=Cast.event;log(castEvent);}
         ui.postDelayed(this,1200);
     }};
+    static int[] opaque(int[] rgb){int[] c=rgb.clone();for(int i=0;i<c.length;i++)c[i]|=0xff000000;return c;}
     Thread worker;
     void startIfNeeded(){if(!running)begin();}
     void begin(){
         running=true;start.setText("Stop USB link");getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        startForegroundService(new Intent(this,LinkService.class));
         worker=new Thread(()->{
             Link current=null;
             try{
@@ -170,7 +123,7 @@ public class UsbCheck extends Activity implements Rfb.Panel {
                             for(InterfaceAddress a:n.getInterfaceAddresses()){
                                 InetAddress ip=a.getAddress();
                                 if(!(ip instanceof Inet4Address)||!(ip.isSiteLocalAddress()||ip.isLinkLocalAddress())||a.getNetworkPrefixLength()<16)continue;
-                                current=new Link(ip,a.getNetworkPrefixLength(),this::log,this);
+                                current=new Link(ip,a.getNetworkPrefixLength(),this::log,panel);current.speaker=new PhoneSound(this);
                                 current.onEnd=()->{stopService(new Intent(this,Cast.class));log("Display disconnected");};
                                 current.start(n,true);
                                 if(!running||Thread.currentThread().isInterrupted())return;
@@ -187,14 +140,14 @@ public class UsbCheck extends Activity implements Rfb.Panel {
             finally{
                 if(current!=null)current.close();
                 Thread self=Thread.currentThread();
-                ui.post(()->{if(worker==self){running=false;worker=null;link=null;Cast.active=null;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setText("Start USB link");}});
+                ui.post(()->{if(worker==self){running=false;worker=null;link=null;Cast.active=null;stopService(new Intent(this,LinkService.class));getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);start.setText("Start USB link");}});
             }
         });worker.start();
     }
     void stopLink(){
         running=false;if(worker!=null)worker.interrupt();worker=null;
         if(link!=null){link.close();link=null;}
-        Cast.active=null;stopService(new Intent(this,Cast.class));
+        Cast.active=null;stopService(new Intent(this,Cast.class));stopService(new Intent(this,LinkService.class));
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         start.setText("Start USB link");
     }
@@ -203,8 +156,8 @@ public class UsbCheck extends Activity implements Rfb.Panel {
         if(request==8&&result==RESULT_OK&&data!=null&&link!=null&&link.live)
             startForegroundService(new Intent(this,Cast.class).putExtra("grant",data));
     }
-    protected void onResume(){super.onResume();foreground=true;}
+    protected void onResume(){super.onResume();foreground=true;panel.reload();}
     protected void onPause(){foreground=false;super.onPause();}
-    protected void onDestroy(){if(presentation!=null)presentation.dismiss();if(vd!=null)vd.release();if(reader!=null)reader.close();ui.removeCallbacksAndMessages(null);stopLink();super.onDestroy();}
+    protected void onDestroy(){ScreenProvider.changed=()->{};panel.close();ui.removeCallbacksAndMessages(null);stopLink();super.onDestroy();}
 }
 

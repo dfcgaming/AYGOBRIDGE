@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 
 /** The car's side of a MirrorLink VNC session (ETSI TS 103 544-2). */
 final class CarSession implements Closeable {
-    static final int WIDTH = 800, HEIGHT = 480;
+    static final int WIDTH = Rfb.W, HEIGHT = Rfb.H;
     final int[] picture = new int[WIDTH * HEIGHT];
     private final Socket socket = new Socket();
     private final DataInputStream in;
@@ -30,7 +30,7 @@ final class CarSession implements Closeable {
         out.writeByte(1);
         need(in.readInt() == 0, "security accepted");
         out.writeByte(1);
-        need(in.readUnsignedShort() == WIDTH && in.readUnsignedShort() == HEIGHT, "screen is 800x480");
+        need(in.readUnsignedShort() == WIDTH && in.readUnsignedShort() == HEIGHT, "screen size");
         in.readNBytes(16);
         in.readNBytes(in.readInt());
         // Encodings: raw, MirrorLink (-523), context information (-524).
@@ -55,7 +55,7 @@ final class CarSession implements Closeable {
 
     /** Fetches the whole screen. The values are RGB 888, or RGB 565 when bytes is 2. */
     void refresh() throws IOException {
-        out.write(new byte[]{3, 0, 0, 0, 0, 0, 3, 32, 1, (byte) 224});
+        out.write(new byte[]{3, 0, 0, 0, 0, 0, (byte) (WIDTH >> 8), (byte) WIDTH, (byte) (HEIGHT >> 8), (byte) HEIGHT});
         need(in.readUnsignedByte() == 0, "framebuffer update");
         in.readByte();
         int seen = 0;
@@ -63,7 +63,22 @@ final class CarSession implements Closeable {
             int x = in.readUnsignedShort(), y = in.readUnsignedShort(), w = in.readUnsignedShort(), h = in.readUnsignedShort();
             int encoding = in.readInt();
             if (encoding == -524) { in.readNBytes(20); continue; }
-            need(encoding == 0 && x + w <= WIDTH && y + h <= HEIGHT, "raw picture inside the screen");
+            need(x + w <= WIDTH && y + h <= HEIGHT, "picture inside the screen");
+            if (encoding == -525 && bytes == 2) {
+                // Not in the list above, like the real Aygo, whose firmware decodes it all the same.
+                for (int row = y; row < y + h; row++) {
+                    int to = row * WIDTH + x, end = to + w;
+                    for (int runs = in.readUnsignedShort(); runs > 0; runs--) {
+                        int colour = in.readUnsignedByte() | in.readUnsignedByte() << 8, length = in.readUnsignedByte() + 1;
+                        need(to + length <= end, "run inside its row");
+                        while (length-- > 0) picture[to++] = colour;
+                    }
+                    need(to == end, "complete row");
+                }
+                seen += w * h;
+                continue;
+            }
+            need(encoding == 0, "raw picture");
             byte[] raw = in.readNBytes(w * h * bytes);
             need(raw.length == w * h * bytes, "complete picture");
             for (int i = 0, p = 0; i < w * h; i++, p += bytes)
