@@ -21,17 +21,20 @@ public final class Agent {
             if (lock == null) { AppScreen.log("Agent already running"); return; }
             boolean internet = false;
             long minutes = 480;
+            boolean keepUsb = false;
             for (int i = 0; i < args.length; i++) {
                 if (args[i].equals("--allow-internet")) internet = true;
+                else if (args[i].equals("--keep-usb")) keepUsb = true;
                 else if (args[i].equals("--minutes") && i + 1 < args.length) minutes = Long.parseLong(args[++i]);
                 else throw new IllegalArgumentException("Unknown option " + args[i]);
             }
             if (minutes < 1 || minutes > 480) throw new IllegalArgumentException("--minutes must be 1 to 480");
-            final boolean allowInternet = internet;
+            NcmShare share = new NcmShare(new NcmShare.Device(), internet);
+            share.keepUsb = keepUsb;
             final long ms = minutes * 60000L;
             // The USB link runs on its own thread and idles until a cable is present.
             Thread ncm = new Thread(() -> {
-                try { new NcmShare(new NcmShare.Device(), allowInternet).serve(ms); }
+                try { share.serve(ms); }
                 catch (Throwable e) { AppScreen.log("USB link stopped: " + message(e)); }
             }, "ncm-link");
             ncm.setDaemon(true);

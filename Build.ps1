@@ -14,7 +14,7 @@ try {
  $temp="build\$([guid]::NewGuid())"
  New-Item -ItemType Directory "$temp\classes","$temp\dex","$temp\tests" -Force | Out-Null
  Run javac --release 11 -classpath $lib -d "$temp\classes" (Get-ChildItem src\*.java).FullName
- Run javac --release 11 -classpath "$temp\classes;$lib" -d "$temp\tests" tests\Check.java tests\SoundCheck.java
+ Run javac --release 11 -classpath "$temp\classes;$lib" -d "$temp\tests" tests\Check.java tests\SoundCheck.java tests\AdbCheck.java
  Run java -cp "$temp\tests;$temp\classes;$lib" local.aygobridge.Check
  Run jar cf "$temp\app.jar" -C "$temp\classes" .
  Run java -cp "$b\lib\d8.jar" com.android.tools.r8.D8 --min-api 30 --lib $lib --output "$temp\dex" "$temp\app.jar"

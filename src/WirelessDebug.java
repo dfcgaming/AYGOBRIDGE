@@ -4,67 +4,86 @@ import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.provider.Settings;
-
+import java.io.IOException;
+import java.net.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Turns the phone's own Wireless debugging on and finds its TLS port, so AygoBridge can open an adb
- * connection to itself over loopback and start the shell-user Agent with no computer in the loop.
+ * The phone's own Wireless debugging: its switch, and the ports it listens on. Android picks new
+ * ports each time and announces them over mDNS, so they are looked up and never remembered.
  *
- * Enabling the setting needs WRITE_SECURE_SETTINGS, granted once over adb during setup; that grant
- * and the paired adb key both survive reboot, so after the one-time setup no computer is needed.
- * Android 11+ randomises the port on each enable/reboot/sleep, so the port is found fresh over mDNS
- * (_adb-tls-connect._tcp), not remembered. Wireless debugging needs a network interface with an IP;
- * in the car, with no Wi-Fi, a local-only hotspot is brought up first (see SelfStart).
+ * Android only allows Wireless debugging while the phone is connected to a Wi-Fi network. Mobile
+ * data or the phone's own hotspot do not count (AdbDebuggingManager.getCurrentWifiApInfo).
  */
-public final class WirelessDebug {
-    // AOSP Settings.Global.ADB_WIFI_ENABLED (hidden), the toggle behind Developer options.
-    private static final String ADB_WIFI_ENABLED = "adb_wifi_enabled";
-    private static final String TLS_CONNECT = "_adb-tls-connect._tcp";
+final class WirelessDebug {
+    static final String CONNECT = "_adb-tls-connect._tcp", PAIR = "_adb-tls-pairing._tcp";
+    // Settings.Global.ADB_WIFI_ENABLED, which is not in the public SDK.
+    private static final String SWITCH = "adb_wifi_enabled";
 
-    public static boolean isEnabled(Context c) {
-        return Settings.Global.getInt(c.getContentResolver(), ADB_WIFI_ENABLED, 0) == 1;
-    }
+    static boolean isEnabled(Context c) { return Settings.Global.getInt(c.getContentResolver(), SWITCH, 0) == 1; }
 
-    /** Needs WRITE_SECURE_SETTINGS. Returns false if the write is refused (grant missing). */
-    public static boolean setEnabled(Context c, boolean on) {
+    /** Needs WRITE_SECURE_SETTINGS, which SelfStart gives the app after pairing. */
+    static boolean setEnabled(Context c, boolean on) {
         try {
-            return Settings.Global.putInt(c.getContentResolver(), ADB_WIFI_ENABLED, on ? 1 : 0);
+            return Settings.Global.putInt(c.getContentResolver(), SWITCH, on ? 1 : 0);
         } catch (SecurityException notGranted) {
             return false;
         }
     }
 
-    /**
-     * Finds the loopback TLS-connect port adbd is listening on, over mDNS. The service is advertised
-     * on the device itself, so the caller connects to 127.0.0.1 with this port. Returns -1 on timeout.
-     */
-    public static int findPort(Context c, long timeoutMs) {
-        NsdManager nsd = (NsdManager) c.getSystemService(Context.NSD_SERVICE);
-        final CompletableFuture<Integer> port = new CompletableFuture<>();
+    /** The port of the given service on this phone, or -1 when Android announces none in time. */
+    static int findPort(Context c, String service, long timeoutMs) throws InterruptedException {
+        NsdManager nsd = c.getSystemService(NsdManager.class);
+        CompletableFuture<Integer> port = new CompletableFuture<>();
         NsdManager.DiscoveryListener discovery = new NsdManager.DiscoveryListener() {
-            public void onServiceFound(NsdServiceInfo s) {
-                nsd.resolveService(s, new NsdManager.ResolveListener() {
-                    public void onServiceResolved(NsdServiceInfo r) { port.complete(r.getPort()); }
-                    public void onResolveFailed(NsdServiceInfo r, int e) { }
-                });
-            }
+            public void onServiceFound(NsdServiceInfo s) { resolve(nsd, s, port, 5); }
             public void onServiceLost(NsdServiceInfo s) { }
             public void onDiscoveryStarted(String t) { }
             public void onDiscoveryStopped(String t) { }
-            public void onStartDiscoveryFailed(String t, int e) {
-                port.completeExceptionally(new RuntimeException("mDNS discovery failed to start: " + e));
-            }
+            public void onStartDiscoveryFailed(String t, int e) { port.complete(-1); }
             public void onStopDiscoveryFailed(String t, int e) { }
         };
+        nsd.discoverServices(service, NsdManager.PROTOCOL_DNS_SD, discovery);
         try {
-            nsd.discoverServices(TLS_CONNECT, NsdManager.PROTOCOL_DNS_SD, discovery);
             return port.get(timeoutMs, TimeUnit.MILLISECONDS);
-        } catch (Exception noPort) {
+        } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException none) {
             return -1;
         } finally {
-            try { nsd.stopServiceDiscovery(discovery); } catch (Exception ignore) { }
+            try { nsd.stopServiceDiscovery(discovery); } catch (IllegalArgumentException neverStarted) { }
+        }
+    }
+
+    private static void resolve(NsdManager nsd, NsdServiceInfo s, CompletableFuture<Integer> port, int tries) {
+        if (port.isDone()) return;
+        nsd.resolveService(s, new NsdManager.ResolveListener() {
+            public void onServiceResolved(NsdServiceInfo r) { if (here(r.getHost()) && inUse(r.getPort())) port.complete(r.getPort()); }
+            public void onResolveFailed(NsdServiceInfo r, int error) {
+                // Older versions resolve one service at a time.
+                if (error == NsdManager.FAILURE_ALREADY_ACTIVE && tries > 0) {
+                    try { Thread.sleep(200); } catch (InterruptedException e) { return; }
+                    resolve(nsd, s, port, tries - 1);
+                }
+            }
+        });
+    }
+
+    /** Other phones and computers on the network announce the same services. */
+    private static boolean here(InetAddress host) {
+        try {
+            return host != null && NetworkInterface.getByInetAddress(host) != null;
+        } catch (SocketException e) {
+            return false;
+        }
+    }
+
+    /** An old announcement can outlive its port. Connecting would use up a pairing attempt. */
+    private static boolean inUse(int port) {
+        try (ServerSocket s = new ServerSocket()) {
+            s.bind(new InetSocketAddress("127.0.0.1", port));
+            return false;
+        } catch (IOException taken) {
+            return true;
         }
     }
 
