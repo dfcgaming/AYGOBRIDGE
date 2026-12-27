@@ -8,7 +8,24 @@ final class Discovery {
     static boolean usb(String name) {
         return name.matches("(usb|ncm|rndis|gsi|ecm)[0-9]+");
     }
-    /** MirrorLink phones must use 192.168.2-127.x on USB (ETSI TS 103 544-1, 5.4.1). */
+    /**
+     * The address for the car link on a USB interface, or null. Android hands out a private one, for
+     * Ethernet tethering mostly 10.x. A link-local one only counts while there is nothing better.
+     */
+    static InterfaceAddress address(NetworkInterface n) {
+        InterfaceAddress spare=null;
+        for(InterfaceAddress a:n.getInterfaceAddresses()){
+            InetAddress ip=a.getAddress();
+            if(!(ip instanceof Inet4Address)||a.getNetworkPrefixLength()<16)continue;
+            if(ip.isSiteLocalAddress())return a;
+            if(ip.isLinkLocalAddress())spare=a;
+        }
+        return spare;
+    }
+    /**
+     * MirrorLink phones should use 192.168.2-127.x on USB (ETSI TS 103 544-1, 5.4.1). The Aygo's
+     * firmware does not check it: it takes any address that its DHCP client gets.
+     */
     static boolean carRange(InetAddress ip) {
         byte[] b=ip.getAddress();
         return b.length==4&&(b[0]&255)==192&&(b[1]&255)==168&&b[2]>=2;

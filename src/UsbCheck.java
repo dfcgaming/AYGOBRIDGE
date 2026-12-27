@@ -119,24 +119,25 @@ public class UsbCheck extends Activity {
                 while(running&&!Thread.currentThread().isInterrupted()){
                     if(current!=null){
                         NetworkInterface n=NetworkInterface.getByInetAddress(current.ip);
-                        if(n==null||!n.isUp()||!Discovery.usb(n.getName())){log("USB network lost, reconnecting");current.close();current=null;link=null;Thread.sleep(750);continue;}
+                        InterfaceAddress best=n==null||!n.isUp()||!Discovery.usb(n.getName())?null:Discovery.address(n);
+                        // The switch can replace an address that Android gave the cable by itself.
+                        if(best==null||!current.live&&!best.getAddress().equals(current.ip)){log(best==null?"USB network lost, reconnecting":"USB address changed, reconnecting");current.close();current=null;link=null;Thread.sleep(750);continue;}
                         if(current.live)until=SystemClock.elapsedRealtime()+320000;
                     }else{
                         String msg="Waiting for Android to provide a USB network. Charging and file transfer alone cannot carry MirrorLink.";
-                        outer:for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces())){
+                        for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces())){
                             if(!Discovery.usb(n.getName()))continue;
                             msg=n.getName()+" found without an address. Turn on Ethernet tethering (button above).";
                             if(!n.isUp())continue;
-                            for(InterfaceAddress a:n.getInterfaceAddresses()){
-                                InetAddress ip=a.getAddress();
-                                if(!(ip instanceof Inet4Address)||!(ip.isSiteLocalAddress()||ip.isLinkLocalAddress())||a.getNetworkPrefixLength()<16)continue;
-                                current=new Link(ip,a.getNetworkPrefixLength(),this::log,panel);current.speaker=new PhoneSound(this);
-                                current.onEnd=()->log("Display disconnected");
-                                current.start(n,true);
-                                if(!running||Thread.currentThread().isInterrupted())return;
-                                link=current;
-                                msg="Discovery started on "+n.getName()+(Discovery.carRange(ip)?"":". Cars expect 192.168.2-127.x, not "+ip.getHostAddress());break outer;
-                            }
+                            InterfaceAddress a=Discovery.address(n);
+                            if(a==null)continue;
+                            InetAddress ip=a.getAddress();
+                            current=new Link(ip,a.getNetworkPrefixLength(),this::log,panel);current.speaker=new PhoneSound(this);
+                            current.onEnd=()->log("Display disconnected");
+                            current.start(n,true);
+                            if(!running||Thread.currentThread().isInterrupted())return;
+                            link=current;
+                            msg="Discovery started on "+n.getName()+", "+ip.getHostAddress();break;
                         }
                         log(msg);
                     }
